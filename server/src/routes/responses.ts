@@ -12,8 +12,9 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 const answerItemSchema = z
   .object({
     questionId: z.string().uuid(),
-    optionIds: z.array(z.string().uuid()).min(1).optional(),
+    optionIds: z.array(z.string().uuid()).optional(),
     rating: z.number().optional(),
+    text: z.string().optional(),
   })
   .strict();
 

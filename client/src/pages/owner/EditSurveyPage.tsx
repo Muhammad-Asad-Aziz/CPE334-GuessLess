@@ -10,8 +10,10 @@ import {
   bangkokDateTimeLocalToIso,
   formatBangkokDateTime,
   IDENTIFIED_MODE_NOTICE,
+  isChoiceQuestionType,
   isoToBangkokDateTimeLocal,
   mapDetailsToFieldErrors,
+  QUESTION_TYPE_LABELS,
   STATUS_BADGE_STYLES,
   type QuestionType,
   type ResponseMode,
@@ -162,7 +164,7 @@ export const EditSurveyPage: React.FC = () => {
       prev.map((q, idx) => {
         if (idx !== index) return q;
         const updated = { ...q, ...patch };
-        if (patch.type === 'RATING') {
+        if (patch.type === 'RATING' || patch.type === 'FREE_TEXT') {
           updated.options = [];
         }
         return updated;
@@ -259,7 +261,7 @@ export const EditSurveyPage: React.FC = () => {
           errors[`questions.${i}.text`] = `Question text must be at most ${MAX_QUESTION_TEXT_LENGTH} characters.`;
         }
 
-        if (q.type === 'SINGLE_CHOICE') {
+        if (isChoiceQuestionType(q.type)) {
           if (q.options.length > MAX_OPTIONS_PER_QUESTION) {
             errors[`questions.${i}.options`] = `At most ${MAX_OPTIONS_PER_QUESTION} options are allowed.`;
           }
@@ -318,15 +320,15 @@ export const EditSurveyPage: React.FC = () => {
           maxResponses: trimmedMaxResponses === '' ? null : Number(trimmedMaxResponses),
           closeAt: closeAtIso,
           questions: questions.map((q) =>
-            q.type === 'SINGLE_CHOICE'
+            isChoiceQuestionType(q.type)
               ? {
-                  type: 'SINGLE_CHOICE',
+                  type: q.type,
                   text: q.text.trim(),
                   required: q.required,
                   options: q.options.map((opt) => ({ text: opt.text.trim() })),
                 }
               : {
-                  type: 'RATING',
+                  type: q.type,
                   text: q.text.trim(),
                   required: q.required,
                 }
@@ -760,10 +762,10 @@ export const EditSurveyPage: React.FC = () => {
                       {q.position}. {q.text}
                     </span>
                     <span className="text-xs px-2 py-0.5 rounded bg-white border border-gray-200 text-gray-600">
-                      {q.type === 'SINGLE_CHOICE' ? 'Single choice' : 'Rating 1–5'}
+                      {QUESTION_TYPE_LABELS[q.type]}
                     </span>
                   </div>
-                  {q.type === 'SINGLE_CHOICE' && q.options.length > 0 && (
+                  {isChoiceQuestionType(q.type) && q.options.length > 0 && (
                     <ol className="list-decimal list-inside text-xs text-gray-700 space-y-1">
                       {q.options.map((opt) => (
                         <li key={opt.id}>{opt.text}</li>
@@ -849,7 +851,9 @@ export const EditSurveyPage: React.FC = () => {
                           className="block w-full rounded-md border border-gray-400 bg-white px-3 py-2.5 text-base text-gray-900 focus:border-[#006B3C] focus:outline-none focus:ring-2 focus:ring-[#006B3C]"
                         >
                           <option value="SINGLE_CHOICE">Single choice</option>
+                          <option value="MULTIPLE_CHOICE">Multiple choice (select many)</option>
                           <option value="RATING">Rating 1–5</option>
+                          <option value="FREE_TEXT">Free text</option>
                         </select>
                       </div>
 
@@ -892,7 +896,7 @@ export const EditSurveyPage: React.FC = () => {
                       </label>
                     </div>
 
-                    {question.type === 'SINGLE_CHOICE' ? (
+                    {isChoiceQuestionType(question.type) ? (
                       <div className="space-y-3 pt-2 border-t border-gray-200">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-sm font-medium text-gray-800">
@@ -971,6 +975,10 @@ export const EditSurveyPage: React.FC = () => {
                           </ul>
                         )}
                       </div>
+                    ) : question.type === 'FREE_TEXT' ? (
+                      <p className="text-xs text-gray-600 pt-1">
+                        Respondents can enter up to 1,000 characters.
+                      </p>
                     ) : (
                       <p className="text-xs text-gray-600 pt-1">
                         Rating scale is fixed at 1–5.

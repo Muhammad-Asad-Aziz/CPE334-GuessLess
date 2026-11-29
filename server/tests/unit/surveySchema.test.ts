@@ -314,17 +314,23 @@ describe('Survey Create / Save-Draft Schema (TEST-F02-01, AC-F02-01)', () => {
     }
   });
 
-  // Row 13: question type MULTIPLE_CHOICE -> rejected, field questions[i].type
-  it('rejects MULTIPLE_CHOICE (and FREE_TEXT) question types on field questions[i].type (row 13)', () => {
-    for (const unsupportedType of ['MULTIPLE_CHOICE', 'FREE_TEXT']) {
-      const res = createSurveySchema.safeParse({
+  // Row 13: extended types MULTIPLE_CHOICE & FREE_TEXT accepted in Sprint 2 (F-06); unknown type rejected on questions[i].type
+  it('accepts MULTIPLE_CHOICE and FREE_TEXT and rejects unknown question type on field questions[i].type (row 13)', () => {
+    for (const supportedType of ['MULTIPLE_CHOICE', 'FREE_TEXT'] as const) {
+      const ok = createSurveySchema.safeParse({
         ...validBaseRequest,
-        questions: [{ type: unsupportedType, text: 'Unsupported' }],
+        questions: [{ type: supportedType, text: 'Supported in F-06' }],
       });
-      expect(res.success).toBe(false);
-      if (!res.success) {
-        expect(res.error.issues.some((i) => i.path.join('.') === 'questions.0.type')).toBe(true);
-      }
+      expect(ok.success).toBe(true);
+    }
+
+    const res = createSurveySchema.safeParse({
+      ...validBaseRequest,
+      questions: [{ type: 'INVALID_TYPE', text: 'Unsupported' }],
+    });
+    expect(res.success).toBe(false);
+    if (!res.success) {
+      expect(res.error.issues.some((i) => i.path.join('.') === 'questions.0.type')).toBe(true);
     }
   });
 
@@ -572,6 +578,154 @@ describe('Survey Create / Save-Draft Schema (TEST-F02-01, AC-F02-01)', () => {
       }
 
       expect(eligibilitySchema.safeParse({ eligibility: 'ALL', extra: true }).success).toBe(false);
+    });
+  });
+
+  describe('F-06 Extended Question Types Schema (TEST-F06-01, AC-F06-01, FR-16)', () => {
+    it('accepts MULTIPLE_CHOICE with 0, 1, 2, or 10 options on createSurveySchema and updateSurveySchema', () => {
+      const zeroOmitted = createSurveySchema.safeParse({
+        title: 'Multi Draft',
+        questions: [{ type: 'MULTIPLE_CHOICE', text: 'Select labs' }],
+      });
+      expect(zeroOmitted.success).toBe(true);
+
+      const zeroArray = createSurveySchema.safeParse({
+        title: 'Multi Draft',
+        questions: [{ type: 'MULTIPLE_CHOICE', text: 'Select labs', options: [] }],
+      });
+      expect(zeroArray.success).toBe(true);
+
+      const oneOption = createSurveySchema.safeParse({
+        title: 'Multi Draft',
+        questions: [{ type: 'MULTIPLE_CHOICE', text: 'Select labs', options: [{ text: 'Lab 5' }] }],
+      });
+      expect(oneOption.success).toBe(true);
+
+      const twoOptions = createSurveySchema.safeParse({
+        title: 'Multi Draft',
+        questions: [
+          {
+            type: 'MULTIPLE_CHOICE',
+            text: 'Select labs',
+            options: [{ text: '  Lab 5  ' }, { text: 'Lab 6' }],
+          },
+        ],
+      });
+      expect(twoOptions.success).toBe(true);
+      if (twoOptions.success) {
+        const q = twoOptions.data.questions[0];
+        if (q.type === 'MULTIPLE_CHOICE') {
+          expect(q.options.map((o) => o.text)).toEqual(['Lab 5', 'Lab 6']);
+        }
+      }
+
+      const tenOptions = updateSurveySchema.safeParse({
+        questions: [
+          {
+            type: 'MULTIPLE_CHOICE',
+            text: 'Select up to 10',
+            required: false,
+            options: Array.from({ length: 10 }, (_, idx) => ({ text: `Opt ${idx + 1}` })),
+          },
+        ],
+      });
+      expect(tenOptions.success).toBe(true);
+    });
+
+    it('rejects MULTIPLE_CHOICE with 11 options or invalid option text on questions[0].options', () => {
+      const elevenOpts = createSurveySchema.safeParse({
+        title: 'Too many multi options',
+        questions: [
+          {
+            type: 'MULTIPLE_CHOICE',
+            text: 'Pick many',
+            options: Array.from({ length: 11 }, (_, idx) => ({ text: `Opt ${idx + 1}` })),
+          },
+        ],
+      });
+      expect(elevenOpts.success).toBe(false);
+      if (!elevenOpts.success) {
+        expect(elevenOpts.error.issues.some((i) => i.path.join('.') === 'questions.0.options')).toBe(
+          true
+        );
+      }
+
+      for (const badText of ['', '   ', 'o'.repeat(101)]) {
+        const badOpt = updateSurveySchema.safeParse({
+          questions: [
+            {
+              type: 'MULTIPLE_CHOICE',
+              text: 'Pick many',
+              options: [{ text: 'Valid' }, { text: badText }],
+            },
+          ],
+        });
+        expect(badOpt.success).toBe(false);
+        if (!badOpt.success) {
+          expect(
+            badOpt.error.issues.some((i) => i.path.join('.') === 'questions.0.options.1.text')
+          ).toBe(true);
+        }
+      }
+    });
+
+    it('accepts FREE_TEXT with omitted or empty options and rejects non-empty options on questions[0].options', () => {
+      const omitted = createSurveySchema.safeParse({
+        title: 'Free Text Draft',
+        questions: [{ type: 'FREE_TEXT', text: 'Any comments?', required: false }],
+      });
+      expect(omitted.success).toBe(true);
+
+      const emptyArr = updateSurveySchema.safeParse({
+        questions: [{ type: 'FREE_TEXT', text: 'Any comments?', options: [] }],
+      });
+      expect(emptyArr.success).toBe(true);
+
+      const withOptsCreate = createSurveySchema.safeParse({
+        title: 'Bad Free Text',
+        questions: [{ type: 'FREE_TEXT', text: 'Comments?', options: [{ text: 'Bad' }] }],
+      });
+      expect(withOptsCreate.success).toBe(false);
+      if (!withOptsCreate.success) {
+        expect(
+          withOptsCreate.error.issues.some((i) => i.path.join('.') === 'questions.0.options')
+        ).toBe(true);
+      }
+
+      const withOptsUpdate = updateSurveySchema.safeParse({
+        questions: [{ type: 'FREE_TEXT', text: 'Comments?', options: [{ text: 'Bad' }] }],
+      });
+      expect(withOptsUpdate.success).toBe(false);
+      if (!withOptsUpdate.success) {
+        expect(
+          withOptsUpdate.error.issues.some((i) => i.path.join('.') === 'questions.0.options')
+        ).toBe(true);
+      }
+    });
+
+    it('rejects unknown question type INVALID_TYPE and extra strict keys on extended question types', () => {
+      const invalidType = createSurveySchema.safeParse({
+        title: 'Unknown Type',
+        questions: [{ type: 'INVALID_TYPE', text: 'Unknown' }],
+      });
+      expect(invalidType.success).toBe(false);
+      if (!invalidType.success) {
+        expect(invalidType.error.issues.some((i) => i.path.join('.') === 'questions.0.type')).toBe(
+          true
+        );
+      }
+
+      const extraMc = createSurveySchema.safeParse({
+        title: 'Extra key MC',
+        questions: [{ type: 'MULTIPLE_CHOICE', text: 'Pick', position: 1, options: [] }],
+      });
+      expect(extraMc.success).toBe(false);
+
+      const extraFt = createSurveySchema.safeParse({
+        title: 'Extra key FT',
+        questions: [{ type: 'FREE_TEXT', text: 'Write', id: 'spoof' }],
+      });
+      expect(extraFt.success).toBe(false);
     });
   });
 });

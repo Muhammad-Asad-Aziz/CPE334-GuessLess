@@ -11,7 +11,7 @@ export type SummaryQuestionInput =
       id: string;
       position: number;
       text: string;
-      type: 'SINGLE_CHOICE';
+      type: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE';
       options: ReadonlyArray<SummaryOptionInput>;
     }
   | {
@@ -19,6 +19,12 @@ export type SummaryQuestionInput =
       position: number;
       text: string;
       type: 'RATING';
+    }
+  | {
+      id: string;
+      position: number;
+      text: string;
+      type: 'FREE_TEXT';
     };
 
 export interface ChoiceQuestionCounts {
@@ -32,10 +38,17 @@ export interface RatingQuestionCounts {
   distribution: Readonly<Partial<Record<RatingBucket, number>>>;
 }
 
+export interface FreeTextQuestionCounts {
+  answered: number;
+  answers: ReadonlyArray<string>;
+}
+
 export interface RawSummaryCounts {
   totalResponses: number;
   choiceByQuestionId: Readonly<Record<string, ChoiceQuestionCounts>>;
   ratingByQuestionId: Readonly<Record<string, RatingQuestionCounts>>;
+  freeTextByQuestionId?: Readonly<Record<string, FreeTextQuestionCounts>>;
+  sortFreeTextAlphabetically?: boolean;
 }
 
 export interface SummaryOptionResult {
@@ -50,7 +63,7 @@ export type SummaryQuestionResult =
       questionId: string;
       position: number;
       text: string;
-      type: 'SINGLE_CHOICE';
+      type: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE';
       answered: number;
       options: SummaryOptionResult[];
     }
@@ -62,6 +75,14 @@ export type SummaryQuestionResult =
       answered: number;
       mean: number | null;
       distribution: Record<RatingBucket, number>;
+    }
+  | {
+      questionId: string;
+      position: number;
+      text: string;
+      type: 'FREE_TEXT';
+      answered: number;
+      answers: string[];
     };
 
 export interface SummaryResult {
@@ -86,7 +107,7 @@ export function buildSummary(
   const orderedQuestions = [...questions].sort((a, b) => a.position - b.position);
 
   const mappedQuestions: SummaryQuestionResult[] = orderedQuestions.map((question) => {
-    if (question.type === 'SINGLE_CHOICE') {
+    if (question.type === 'SINGLE_CHOICE' || question.type === 'MULTIPLE_CHOICE') {
       const raw = counts.choiceByQuestionId[question.id] ?? { answered: 0, optionCounts: {} };
       const orderedOptions = [...question.options].sort((a, b) => a.position - b.position);
       const options: SummaryOptionResult[] = orderedOptions.map((opt) => {
@@ -105,9 +126,26 @@ export function buildSummary(
         questionId: question.id,
         position: question.position,
         text: question.text,
-        type: 'SINGLE_CHOICE',
+        type: question.type,
         answered: raw.answered,
         options,
+      };
+    }
+
+    if (question.type === 'FREE_TEXT') {
+      const raw = counts.freeTextByQuestionId?.[question.id] ?? { answered: 0, answers: [] };
+      const answers = [...raw.answers];
+      if (counts.sortFreeTextAlphabetically) {
+        answers.sort((a, b) => a.localeCompare(b) || (a < b ? -1 : a > b ? 1 : 0));
+      }
+
+      return {
+        questionId: question.id,
+        position: question.position,
+        text: question.text,
+        type: 'FREE_TEXT',
+        answered: raw.answered,
+        answers,
       };
     }
 
