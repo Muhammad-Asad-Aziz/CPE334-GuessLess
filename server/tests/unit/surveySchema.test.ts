@@ -314,17 +314,23 @@ describe('Survey Create / Save-Draft Schema (TEST-F02-01, AC-F02-01)', () => {
     }
   });
 
-  // Row 13: question type MULTIPLE_CHOICE -> rejected, field questions[i].type
-  it('rejects MULTIPLE_CHOICE (and FREE_TEXT) question types on field questions[i].type (row 13)', () => {
-    for (const unsupportedType of ['MULTIPLE_CHOICE', 'FREE_TEXT']) {
-      const res = createSurveySchema.safeParse({
+  // Row 13: extended types MULTIPLE_CHOICE & FREE_TEXT accepted in Sprint 2 (F-06); unknown type rejected on questions[i].type
+  it('accepts MULTIPLE_CHOICE and FREE_TEXT and rejects unknown question type on field questions[i].type (row 13)', () => {
+    for (const supportedType of ['MULTIPLE_CHOICE', 'FREE_TEXT'] as const) {
+      const ok = createSurveySchema.safeParse({
         ...validBaseRequest,
-        questions: [{ type: unsupportedType, text: 'Unsupported' }],
+        questions: [{ type: supportedType, text: 'Supported in F-06' }],
       });
-      expect(res.success).toBe(false);
-      if (!res.success) {
-        expect(res.error.issues.some((i) => i.path.join('.') === 'questions.0.type')).toBe(true);
-      }
+      expect(ok.success).toBe(true);
+    }
+
+    const res = createSurveySchema.safeParse({
+      ...validBaseRequest,
+      questions: [{ type: 'INVALID_TYPE', text: 'Unsupported' }],
+    });
+    expect(res.success).toBe(false);
+    if (!res.success) {
+      expect(res.error.issues.some((i) => i.path.join('.') === 'questions.0.type')).toBe(true);
     }
   });
 

@@ -170,15 +170,15 @@ describe('F-02 Owner Survey Lifecycle Integration Tests', () => {
       expect(invalidModeRes.status).toBe(400);
       expect(invalidModeRes.body.error.code).toBe('VALIDATION_ERROR');
 
-      const multiChoiceRes = await request(app)
+      const invalidTypeRes = await request(app)
         .post('/api/v1/surveys')
         .set('Authorization', `Bearer ${token}`)
         .send({
-          title: 'Multi attempt',
-          questions: [{ type: 'MULTIPLE_CHOICE', text: 'Pick many' }],
+          title: 'Invalid type attempt',
+          questions: [{ type: 'INVALID_TYPE', text: 'Pick many' }],
         });
-      expect(multiChoiceRes.status).toBe(400);
-      expect(multiChoiceRes.body.error.code).toBe('VALIDATION_ERROR');
+      expect(invalidTypeRes.status).toBe(400);
+      expect(invalidTypeRes.body.error.code).toBe('VALIDATION_ERROR');
 
       const count = await prisma.survey.count();
       expect(count).toBe(0);

@@ -263,7 +263,7 @@ export class ResponseService {
           const question = survey.questions.find((q) => q.id === ans.questionId);
           if (!question) continue;
 
-          if (question.type === 'SINGLE_CHOICE') {
+          if (question.type === 'SINGLE_CHOICE' || question.type === 'MULTIPLE_CHOICE') {
             const answerRow = await tx.answer.create({
               data: {
                 responseId: response.id,
@@ -287,6 +287,18 @@ export class ResponseService {
                 responseId: response.id,
                 questionId: ans.questionId,
                 ratingValue: ans.rating,
+              },
+            });
+          } else if (
+            question.type === 'FREE_TEXT' &&
+            typeof ans.text === 'string' &&
+            ans.text.trim().length > 0
+          ) {
+            await tx.answer.create({
+              data: {
+                responseId: response.id,
+                questionId: ans.questionId,
+                textValue: ans.text,
               },
             });
           }
@@ -462,6 +474,11 @@ export class ResponseService {
         answers: {
           include: {
             selections: {
+              orderBy: {
+                option: {
+                  position: 'asc',
+                },
+              },
               include: {
                 option: true,
               },
@@ -501,6 +518,11 @@ export class ResponseService {
         answers: {
           include: {
             selections: {
+              orderBy: {
+                option: {
+                  position: 'asc',
+                },
+              },
               include: {
                 option: true,
               },
@@ -535,6 +557,7 @@ export class ResponseService {
         type: q.type,
         selectedOptions,
         rating: ans?.ratingValue ?? null,
+        textValue: ans?.textValue ?? null,
       };
     });
 

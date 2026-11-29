@@ -2,7 +2,18 @@ import type { ApiErrorDetail } from '../../lib/apiClient';
 
 export type SurveyStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED';
 export type ResponseMode = 'IDENTIFIED' | 'ANONYMOUS';
-export type QuestionType = 'SINGLE_CHOICE' | 'RATING';
+export type QuestionType = 'SINGLE_CHOICE' | 'RATING' | 'MULTIPLE_CHOICE' | 'FREE_TEXT';
+
+export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
+  SINGLE_CHOICE: 'Single choice',
+  MULTIPLE_CHOICE: 'Multiple choice',
+  RATING: 'Rating 1–5',
+  FREE_TEXT: 'Free text',
+};
+
+export function isChoiceQuestionType(type: QuestionType): boolean {
+  return type === 'SINGLE_CHOICE' || type === 'MULTIPLE_CHOICE';
+}
 
 export interface SurveyListItem {
   id: string;
@@ -67,7 +78,7 @@ export type SummaryQuestionItem =
       questionId: string;
       position: number;
       text: string;
-      type: 'SINGLE_CHOICE';
+      type: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE';
       answered: number;
       options: SummaryOptionItem[];
     }
@@ -79,6 +90,14 @@ export type SummaryQuestionItem =
       answered: number;
       mean: number | null;
       distribution: Record<'1' | '2' | '3' | '4' | '5', number>;
+    }
+  | {
+      questionId: string;
+      position: number;
+      text: string;
+      type: 'FREE_TEXT';
+      answered: number;
+      answers: string[];
     };
 
 export type SuppressionReason = 'SURVEY_OPEN' | 'BELOW_THRESHOLD' | null;

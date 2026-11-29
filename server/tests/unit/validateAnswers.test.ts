@@ -245,11 +245,10 @@ describe('TEST-F03-07 (Unit): validateAnswers Pure Domain Rules (BR-06, AC-F03-0
   });
 });
 
-type ExtendedAnswerItemInput = AnswerItemInput & { text?: string };
 const validateExtendedAnswers = (
   survey: SurveyForValidation,
-  answers: ExtendedAnswerItemInput[]
-) => validateAnswers(survey, answers as unknown as AnswerItemInput[]);
+  answers: AnswerItemInput[]
+) => validateAnswers(survey, answers);
 
 describe('TEST-F06-02 (Unit TDD): validateAnswers MULTIPLE_CHOICE Rules (AC-F06-02, FR-16, BR-06)', () => {
   const mcSurvey: SurveyForValidation = {

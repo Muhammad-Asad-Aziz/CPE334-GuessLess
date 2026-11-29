@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { buildSummary, type SummaryQuestionInput } from '../../src/domain/summaryMath';
+import {
+  buildSummary,
+  type RawSummaryCounts,
+  type SummaryQuestionInput,
+} from '../../src/domain/summaryMath';
 
 describe('Aggregate Summary Math & Rounding (TEST-F04-01, AC-F04-01, FR-04)', () => {
   describe('single-choice percentages', () => {
@@ -229,67 +233,14 @@ describe('Aggregate Summary Math & Rounding (TEST-F04-01, AC-F04-01, FR-04)', ()
   });
 });
 
-type ExtendedSummaryQuestionInput =
-  | SummaryQuestionInput
-  | {
-      id: string;
-      position: number;
-      text: string;
-      type: 'MULTIPLE_CHOICE';
-      options: ReadonlyArray<{ id: string; position: number; text: string }>;
-    }
-  | {
-      id: string;
-      position: number;
-      text: string;
-      type: 'FREE_TEXT';
-    };
-
-interface ExtendedRawSummaryCounts {
-  totalResponses: number;
-  choiceByQuestionId: Readonly<Record<string, { answered: number; optionCounts: Readonly<Record<string, number>> }>>;
-  ratingByQuestionId: Readonly<
-    Record<string, { answered: number; sum?: number; distribution: Readonly<Partial<Record<'1' | '2' | '3' | '4' | '5', number>>> }>
-  >;
-  freeTextByQuestionId?: Readonly<Record<string, { answered: number; answers: ReadonlyArray<string> }>>;
-  sortFreeTextAlphabetically?: boolean;
-}
-
-type ExtendedSummaryQuestionResult =
-  | {
-      questionId: string;
-      position: number;
-      text: string;
-      type: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE';
-      answered: number;
-      options: Array<{ optionId: string; text: string; count: number; percent: number | null }>;
-    }
-  | {
-      questionId: string;
-      position: number;
-      text: string;
-      type: 'RATING';
-      answered: number;
-      mean: number | null;
-      distribution: Record<'1' | '2' | '3' | '4' | '5', number>;
-    }
-  | {
-      questionId: string;
-      position: number;
-      text: string;
-      type: 'FREE_TEXT';
-      answered: number;
-      answers: string[];
-    };
-
-const buildExtendedSummary = buildSummary as unknown as (
-  questions: ExtendedSummaryQuestionInput[],
-  counts: ExtendedRawSummaryCounts
-) => { totalResponses: number; questions: ExtendedSummaryQuestionResult[] };
+const buildExtendedSummary = (
+  questions: SummaryQuestionInput[],
+  counts: RawSummaryCounts
+) => buildSummary(questions, counts);
 
 describe('F-06 Extended Question Summary Math (TEST-F06-05, AC-F06-05, FR-16, BR-10)', () => {
   it('computes MULTIPLE_CHOICE counts and 1-dp half-up percentages summing > 100%', () => {
-    const questions: ExtendedSummaryQuestionInput[] = [
+    const questions: SummaryQuestionInput[] = [
       {
         id: 'q-mc',
         position: 1,
@@ -341,7 +292,7 @@ describe('F-06 Extended Question Summary Math (TEST-F06-05, AC-F06-05, FR-16, BR
   });
 
   it('returns percent: null for MULTIPLE_CHOICE when answered === 0', () => {
-    const questions: ExtendedSummaryQuestionInput[] = [
+    const questions: SummaryQuestionInput[] = [
       {
         id: 'q-mc-empty',
         position: 1,
@@ -377,7 +328,7 @@ describe('F-06 Extended Question Summary Math (TEST-F06-05, AC-F06-05, FR-16, BR
 
   it('builds FREE_TEXT summary and sorts answers alphabetically when sortFreeTextAlphabetically is true without mutating input', () => {
     const rawAnswers = ['Zebra', 'Apple', 'Mango'];
-    const questions: ExtendedSummaryQuestionInput[] = [
+    const questions: SummaryQuestionInput[] = [
       {
         id: 'q-ft',
         position: 1,

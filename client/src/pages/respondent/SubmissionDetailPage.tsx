@@ -17,6 +17,7 @@ interface FormattedAnswer {
   type: 'SINGLE_CHOICE' | 'RATING' | 'MULTIPLE_CHOICE' | 'FREE_TEXT';
   selectedOptions: SelectedOption[];
   rating: number | null;
+  textValue: string | null;
 }
 
 interface IdentifiedSubmissionDetailData {
@@ -199,21 +200,46 @@ export const SubmissionDetailPage: React.FC = () => {
             <div className="pt-2 pl-3 border-l-2 border-[#006B3C] bg-emerald-50/30 py-2 rounded-r">
               {ans.type === 'SINGLE_CHOICE' && (
                 <div className="flex items-center gap-2 text-sm text-gray-800">
-                  <CheckCircle className="w-4 h-4 text-[#006B3C]" />
-                  <span className="font-medium">
+                  <CheckCircle className="w-4 h-4 text-[#006B3C] shrink-0" />
+                  <span className="font-medium break-words">
                     {ans.selectedOptions.length > 0
                       ? ans.selectedOptions.map((o) => o.text).join(', ')
-                      : 'Not answered'}
+                      : 'No answer'}
                   </span>
                 </div>
+              )}
+
+              {ans.type === 'MULTIPLE_CHOICE' && (
+                ans.selectedOptions.length > 0 ? (
+                  <ul className="space-y-1 text-sm text-gray-800">
+                    {ans.selectedOptions.map((o) => (
+                      <li key={o.id} className="flex items-center gap-2">
+                        <CheckCircle className="w-4 h-4 text-[#006B3C] shrink-0" />
+                        <span className="font-medium break-words">{o.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <span className="text-sm text-gray-500 italic">No answer</span>
+                )
               )}
 
               {ans.type === 'RATING' && (
                 <div className="flex items-center gap-2 text-sm text-gray-800">
                   <span className="font-medium">
-                    Rating: <span className="font-bold text-[#006B3C] text-base">{ans.rating ?? 'Not answered'}</span> / 5
+                    Rating: <span className="font-bold text-[#006B3C] text-base">{ans.rating ?? 'No answer'}</span> / 5
                   </span>
                 </div>
+              )}
+
+              {ans.type === 'FREE_TEXT' && (
+                ans.textValue !== null && ans.textValue.trim().length > 0 ? (
+                  <p className="text-sm text-gray-800 whitespace-pre-wrap break-words">
+                    {ans.textValue}
+                  </p>
+                ) : (
+                  <span className="text-sm text-gray-500 italic">No answer</span>
+                )
               )}
             </div>
           </div>

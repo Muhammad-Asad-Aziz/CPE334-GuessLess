@@ -8,6 +8,7 @@ import {
   ANONYMOUS_MODE_NOTICE,
   bangkokDateTimeLocalToIso,
   IDENTIFIED_MODE_NOTICE,
+  isChoiceQuestionType,
   mapDetailsToFieldErrors,
   type QuestionType,
   type ResponseMode,
@@ -104,7 +105,7 @@ export const NewSurveyPage: React.FC = () => {
       prev.map((q, idx) => {
         if (idx !== index) return q;
         const updated = { ...q, ...patch };
-        if (patch.type === 'RATING') {
+        if (patch.type === 'RATING' || patch.type === 'FREE_TEXT') {
           updated.options = [];
         }
         return updated;
@@ -191,7 +192,7 @@ export const NewSurveyPage: React.FC = () => {
         errors[`questions.${i}.text`] = `Question text must be at most ${MAX_QUESTION_TEXT_LENGTH} characters.`;
       }
 
-      if (q.type === 'SINGLE_CHOICE') {
+      if (isChoiceQuestionType(q.type)) {
         if (q.options.length > MAX_OPTIONS_PER_QUESTION) {
           errors[`questions.${i}.options`] = `At most ${MAX_OPTIONS_PER_QUESTION} options are allowed.`;
         }
@@ -244,15 +245,15 @@ export const NewSurveyPage: React.FC = () => {
         maxResponses: trimmedMaxResponses === '' ? null : Number(trimmedMaxResponses),
         closeAt: closeAtIso,
         questions: questions.map((q) =>
-          q.type === 'SINGLE_CHOICE'
+          isChoiceQuestionType(q.type)
             ? {
-                type: 'SINGLE_CHOICE' as const,
+                type: q.type,
                 text: q.text.trim(),
                 required: q.required,
                 options: q.options.map((opt) => ({ text: opt.text.trim() })),
               }
             : {
-                type: 'RATING' as const,
+                type: q.type,
                 text: q.text.trim(),
                 required: q.required,
               }
@@ -561,7 +562,7 @@ export const NewSurveyPage: React.FC = () => {
 
           {questions.length === 0 ? (
             <div className="rounded-md border border-dashed border-gray-300 bg-gray-50 p-6 text-center text-sm text-gray-600">
-              No questions added yet. Click &ldquo;Add question&rdquo; to add a single-choice or rating question, or save this as an incomplete draft.
+              No questions added yet. Click &ldquo;Add question&rdquo; to add a question, or save this as an incomplete draft.
             </div>
           ) : (
             <ol className="space-y-4">
@@ -635,7 +636,9 @@ export const NewSurveyPage: React.FC = () => {
                           className="block w-full rounded-md border border-gray-400 bg-white px-3 py-2.5 text-base text-gray-900 focus:border-[#006B3C] focus:outline-none focus:ring-2 focus:ring-[#006B3C]"
                         >
                           <option value="SINGLE_CHOICE">Single choice</option>
+                          <option value="MULTIPLE_CHOICE">Multiple choice (select many)</option>
                           <option value="RATING">Rating 1–5</option>
+                          <option value="FREE_TEXT">Free text</option>
                         </select>
                         {fieldErrors[`questions.${qIndex}.type`] && (
                           <p role="alert" className="text-xs font-medium text-red-700">
@@ -683,7 +686,7 @@ export const NewSurveyPage: React.FC = () => {
                       </label>
                     </div>
 
-                    {question.type === 'SINGLE_CHOICE' ? (
+                    {isChoiceQuestionType(question.type) ? (
                       <div className="space-y-3 pt-2 border-t border-gray-200">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-sm font-medium text-gray-800">
@@ -766,6 +769,10 @@ export const NewSurveyPage: React.FC = () => {
                           </ul>
                         )}
                       </div>
+                    ) : question.type === 'FREE_TEXT' ? (
+                      <p className="text-xs text-gray-600 pt-1">
+                        Respondents can enter up to 1,000 characters.
+                      </p>
                     ) : (
                       <p className="text-xs text-gray-600 pt-1">
                         Rating scale is fixed at 1–5.
