@@ -701,4 +701,336 @@ describe('F-03 Responses Integration Tests (TDD)', () => {
       expect(found.maxResponses).toBeNull();
     });
   });
+
+  describe('F-06 Extended Question Types Responses Integration Tests (TEST-F06-02, TEST-F06-03, TEST-F06-04)', () => {
+    it('TEST-F06-02 (TDD): validates MULTIPLE_CHOICE payloads and persists 0 DB rows on invalid submissions', async () => {
+      const sMc = await createSurvey(owner.id, {
+        title: 'Multi-Choice Validation Survey',
+        status: 'PUBLISHED',
+        mode: 'IDENTIFIED',
+      });
+      const qMcReq = await createQuestion(sMc.id, {
+        position: 1,
+        type: 'MULTIPLE_CHOICE',
+        text: 'Select all helpful labs',
+        required: true,
+      });
+      const oA = await createOption(qMcReq.id, { position: 1, text: 'Lab 5' });
+      const oB = await createOption(qMcReq.id, { position: 2, text: 'Lab 6' });
+
+      const qOther = await createQuestion(sMc.id, {
+        position: 2,
+        type: 'SINGLE_CHOICE',
+        text: 'Other question',
+        required: false,
+      });
+      const oOther = await createOption(qOther.id, { position: 1, text: 'Other Opt' });
+
+      const qMcOpt = await createQuestion(sMc.id, {
+        position: 3,
+        type: 'MULTIPLE_CHOICE',
+        text: 'Optional multi',
+        required: false,
+      });
+      await createOption(qMcOpt.id, { position: 1, text: 'Opt 1' });
+      await createOption(qMcOpt.id, { position: 2, text: 'Opt 2' });
+
+      const invalidCases: Array<{ label: string; body: any; expectedField: string }> = [
+        {
+          label: 'empty optionIds []',
+          body: { answers: [{ questionId: qMcReq.id, optionIds: [] }] },
+          expectedField: 'answers[0].optionIds',
+        },
+        {
+          label: 'duplicate optionIds',
+          body: { answers: [{ questionId: qMcReq.id, optionIds: [oA.id, oA.id] }] },
+          expectedField: 'answers[0].optionIds',
+        },
+        {
+          label: 'foreign optionId from another question',
+          body: { answers: [{ questionId: qMcReq.id, optionIds: [oOther.id] }] },
+          expectedField: 'answers[0].optionIds',
+        },
+        {
+          label: 'MULTIPLE_CHOICE with rating',
+          body: { answers: [{ questionId: qMcReq.id, optionIds: [oA.id], rating: 4 }] },
+          expectedField: 'answers[0].optionIds',
+        },
+        {
+          label: 'MULTIPLE_CHOICE with text',
+          body: { answers: [{ questionId: qMcReq.id, optionIds: [oA.id], text: 'hi' }] },
+          expectedField: 'answers[0].optionIds',
+        },
+        {
+          label: 'required MULTIPLE_CHOICE omitted',
+          body: { answers: [] },
+          expectedField: 'answers',
+        },
+      ];
+
+      for (const tc of invalidCases) {
+        const res = await request(app)
+          .post(`/api/v1/surveys/${sMc.id}/responses`)
+          .set('Authorization', `Bearer ${resp1Token}`)
+          .send(tc.body);
+
+        expect(res.status, tc.label).toBe(400);
+        expect(res.body.error.code, tc.label).toBe('VALIDATION_ERROR');
+        expect(res.body.error.details, tc.label).toEqual(
+          expect.arrayContaining([expect.objectContaining({ field: tc.expectedField })])
+        );
+      }
+
+      expect(await prisma.participation.count({ where: { surveyId: sMc.id } })).toBe(0);
+      expect(await prisma.response.count({ where: { surveyId: sMc.id } })).toBe(0);
+
+      // Valid single-select on MULTIPLE_CHOICE with optional omitted
+      const singleValid = await request(app)
+        .post(`/api/v1/surveys/${sMc.id}/responses`)
+        .set('Authorization', `Bearer ${resp1Token}`)
+        .send({ answers: [{ questionId: qMcReq.id, optionIds: [oA.id] }] });
+      expect(singleValid.status).toBe(201);
+
+      // Valid multi-select on MULTIPLE_CHOICE by resp2
+      const resp2 = await createUser({
+        email: 'resp2-mc@example.edu',
+        password: 'Password1!',
+        role: 'RESPONDENT',
+      });
+      const resp2Login = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: resp2.email, password: 'Password1!' });
+      const multiValid = await request(app)
+        .post(`/api/v1/surveys/${sMc.id}/responses`)
+        .set('Authorization', `Bearer ${resp2Login.body.data.token}`)
+        .send({ answers: [{ questionId: qMcReq.id, optionIds: [oA.id, oB.id] }] });
+      expect(multiValid.status).toBe(201);
+    });
+
+    it('TEST-F06-03 (TDD): validates FREE_TEXT length, UTF-8, and whitespace rules with 0 DB rows on error', async () => {
+      const sFt = await createSurvey(owner.id, {
+        title: 'Free Text Validation Survey',
+        status: 'PUBLISHED',
+        mode: 'IDENTIFIED',
+      });
+      const qFtReq = await createQuestion(sFt.id, {
+        position: 1,
+        type: 'FREE_TEXT',
+        text: 'Required feedback',
+        required: true,
+      });
+      const qFtOpt = await createQuestion(sFt.id, {
+        position: 2,
+        type: 'FREE_TEXT',
+        text: 'Optional feedback',
+        required: false,
+      });
+
+      const invalidCases: Array<{ label: string; body: any; expectedField: string }> = [
+        {
+          label: 'required empty string',
+          body: { answers: [{ questionId: qFtReq.id, text: '' }] },
+          expectedField: 'answers[0].text',
+        },
+        {
+          label: 'required whitespace-only',
+          body: { answers: [{ questionId: qFtReq.id, text: '   \n\t ' }] },
+          expectedField: 'answers[0].text',
+        },
+        {
+          label: 'required 1001 chars',
+          body: { answers: [{ questionId: qFtReq.id, text: 'x'.repeat(1001) }] },
+          expectedField: 'answers[0].text',
+        },
+        {
+          label: 'optional 1001 chars',
+          body: {
+            answers: [
+              { questionId: qFtReq.id, text: 'Valid' },
+              { questionId: qFtOpt.id, text: 'y'.repeat(1001) },
+            ],
+          },
+          expectedField: 'answers[1].text',
+        },
+        {
+          label: 'FREE_TEXT with rating',
+          body: { answers: [{ questionId: qFtReq.id, text: 'ok', rating: 3 }] },
+          expectedField: 'answers[0].text',
+        },
+      ];
+
+      for (const tc of invalidCases) {
+        const res = await request(app)
+          .post(`/api/v1/surveys/${sFt.id}/responses`)
+          .set('Authorization', `Bearer ${resp1Token}`)
+          .send(tc.body);
+
+        expect(res.status, tc.label).toBe(400);
+        expect(res.body.error.code, tc.label).toBe('VALIDATION_ERROR');
+        expect(res.body.error.details, tc.label).toEqual(
+          expect.arrayContaining([expect.objectContaining({ field: tc.expectedField })])
+        );
+      }
+
+      expect(await prisma.participation.count({ where: { surveyId: sFt.id } })).toBe(0);
+      expect(await prisma.response.count({ where: { surveyId: sFt.id } })).toBe(0);
+
+      // Valid 1,000-char UTF-8 (Thai + English) + optional whitespace-only
+      const utf81000 = 'ก'.repeat(500) + 'a'.repeat(500);
+      const okRes = await request(app)
+        .post(`/api/v1/surveys/${sFt.id}/responses`)
+        .set('Authorization', `Bearer ${resp1Token}`)
+        .send({
+          answers: [
+            { questionId: qFtReq.id, text: utf81000 },
+            { questionId: qFtOpt.id, text: '   ' },
+          ],
+        });
+      expect(okRes.status).toBe(201);
+
+      const stored = await prisma.response.findUnique({
+        where: { id: okRes.body.data.responseId },
+        include: { answers: true },
+      });
+      const reqAns = stored?.answers.find((a) => a.questionId === qFtReq.id);
+      const optAns = stored?.answers.find((a) => a.questionId === qFtOpt.id);
+      expect(reqAns?.textValue).toBe(utf81000);
+      expect(optAns).toBeUndefined();
+    });
+
+    it('TEST-F06-04: persists MULTIPLE_CHOICE selections & FREE_TEXT textValue and returns them in my-response & responses/:id (while ANONYMOUS remains unlinked)', async () => {
+      const sExt = await createSurvey(owner.id, {
+        title: 'Extended Submission Detail Survey',
+        status: 'PUBLISHED',
+        mode: 'IDENTIFIED',
+      });
+      const qMc = await createQuestion(sExt.id, {
+        position: 1,
+        type: 'MULTIPLE_CHOICE',
+        text: 'Which labs helped?',
+        required: true,
+      });
+      const o1 = await createOption(qMc.id, { position: 1, text: 'Lab 5' });
+      const o2 = await createOption(qMc.id, { position: 2, text: 'Lab 6' });
+      const o3 = await createOption(qMc.id, { position: 3, text: 'Lab 7' });
+      const qFt = await createQuestion(sExt.id, {
+        position: 2,
+        type: 'FREE_TEXT',
+        text: 'Comments',
+        required: true,
+      });
+      const qFtBlank = await createQuestion(sExt.id, {
+        position: 3,
+        type: 'FREE_TEXT',
+        text: 'Optional notes',
+        required: false,
+      });
+
+      const submitRes = await request(app)
+        .post(`/api/v1/surveys/${sExt.id}/responses`)
+        .set('Authorization', `Bearer ${resp1Token}`)
+        .send({
+          answers: [
+            { questionId: qMc.id, optionIds: [o3.id, o1.id] },
+            { questionId: qFt.id, text: 'Clear slides' },
+          ],
+        });
+      expect(submitRes.status).toBe(201);
+      const responseId = submitRes.body.data.responseId as string;
+
+      const dbAnsMc = await prisma.answer.findUnique({
+        where: { responseId_questionId: { responseId, questionId: qMc.id } },
+        include: { selections: true },
+      });
+      expect(dbAnsMc?.selections).toHaveLength(2);
+      expect(dbAnsMc?.selections.map((s) => s.optionId).sort()).toEqual([o1.id, o3.id].sort());
+
+      const dbAnsFt = await prisma.answer.findUnique({
+        where: { responseId_questionId: { responseId, questionId: qFt.id } },
+      });
+      expect(dbAnsFt?.textValue).toBe('Clear slides');
+
+      const myResp = await request(app)
+        .get(`/api/v1/surveys/${sExt.id}/my-response`)
+        .set('Authorization', `Bearer ${resp1Token}`);
+      expect(myResp.status).toBe(200);
+      expect(myResp.body.data.answers).toEqual([
+        {
+          questionId: qMc.id,
+          position: 1,
+          text: 'Which labs helped?',
+          type: 'MULTIPLE_CHOICE',
+          selectedOptions: [
+            { id: o1.id, text: 'Lab 5' },
+            { id: o3.id, text: 'Lab 7' },
+          ],
+          rating: null,
+          textValue: null,
+        },
+        {
+          questionId: qFt.id,
+          position: 2,
+          text: 'Comments',
+          type: 'FREE_TEXT',
+          selectedOptions: [],
+          rating: null,
+          textValue: 'Clear slides',
+        },
+        {
+          questionId: qFtBlank.id,
+          position: 3,
+          text: 'Optional notes',
+          type: 'FREE_TEXT',
+          selectedOptions: [],
+          rating: null,
+          textValue: null,
+        },
+      ]);
+
+      const byId = await request(app)
+        .get(`/api/v1/responses/${responseId}`)
+        .set('Authorization', `Bearer ${resp1Token}`);
+      expect(byId.status).toBe(200);
+      expect(byId.body.data).toEqual(myResp.body.data);
+
+      // ANONYMOUS survey with MULTIPLE_CHOICE + FREE_TEXT keeps F-07 day-only history
+      const sAnon = await createSurvey(owner.id, {
+        title: 'Anon Extended Survey',
+        status: 'PUBLISHED',
+        mode: 'ANONYMOUS',
+      });
+      const qAnonMc = await createQuestion(sAnon.id, {
+        position: 1,
+        type: 'MULTIPLE_CHOICE',
+        text: 'Pick',
+        required: true,
+      });
+      const oAnon1 = await createOption(qAnonMc.id, { position: 1, text: 'A' });
+      const oAnon2 = await createOption(qAnonMc.id, { position: 2, text: 'B' });
+      const qAnonFt = await createQuestion(sAnon.id, {
+        position: 2,
+        type: 'FREE_TEXT',
+        text: 'Say something',
+        required: true,
+      });
+
+      const anonSubmit = await request(app)
+        .post(`/api/v1/surveys/${sAnon.id}/responses`)
+        .set('Authorization', `Bearer ${resp1Token}`)
+        .send({
+          answers: [
+            { questionId: qAnonMc.id, optionIds: [oAnon1.id, oAnon2.id] },
+            { questionId: qAnonFt.id, text: 'Anonymous feedback' },
+          ],
+        });
+      expect(anonSubmit.status).toBe(201);
+      expect(anonSubmit.body.data).toEqual({ surveyId: sAnon.id, submitted: true });
+
+      const anonHist = await request(app)
+        .get(`/api/v1/surveys/${sAnon.id}/my-response`)
+        .set('Authorization', `Bearer ${resp1Token}`);
+      expect(anonHist.status).toBe(200);
+      expect(anonHist.body.data.answersAvailable).toBe(false);
+    });
+  });
 });

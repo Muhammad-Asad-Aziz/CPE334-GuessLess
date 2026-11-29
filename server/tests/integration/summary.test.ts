@@ -2,9 +2,14 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
 import { app } from '../../src/app';
+import { prisma } from '../../src/lib/prisma';
+import { calendarDay } from '../../src/domain/calendarDay';
 import { clearDatabase } from '../helpers/db';
 import {
   createUser,
+  createSurvey,
+  createQuestion,
+  createOption,
   createSurveyWithQuestions,
   createResponse,
 } from '../helpers/factories';
@@ -657,6 +662,347 @@ describe('F-04 Aggregate Survey Results Summary Integration Tests', () => {
         expect(forbiddenRes.status).toBe(403);
         expect(forbiddenRes.body.error.code).toBe('FORBIDDEN');
         expect(forbiddenRes.body.data).toBeUndefined();
+      }
+    });
+  });
+
+  describe('TEST-F06-05: Extended Question Summary Aggregation (AC-F06-05, FR-16, FR-04, BR-10, BR-11, BR-14)', () => {
+    async function seedExtendedDirectResponse(params: {
+      surveyId: string;
+      mode: 'IDENTIFIED' | 'ANONYMOUS';
+      respondentId: string;
+      selectionsByQuestion?: Array<{ questionId: string; optionIds: string[] }>;
+      ratingsByQuestion?: Array<{ questionId: string; ratingValue: number }>;
+      textsByQuestion?: Array<{ questionId: string; textValue: string }>;
+    }) {
+      const now = new Date();
+      const dayDate = new Date(`${calendarDay(now)}T00:00:00.000Z`);
+      await prisma.$transaction(async (tx) => {
+        await tx.participation.create({
+          data: {
+            surveyId: params.surveyId,
+            respondentId: params.respondentId,
+            participatedDay: dayDate,
+          },
+        });
+        const resp = await tx.response.create({
+          data: {
+            surveyId: params.surveyId,
+            mode: params.mode,
+            respondentId: params.mode === 'IDENTIFIED' ? params.respondentId : null,
+            submittedDay: dayDate,
+            submittedAt: params.mode === 'IDENTIFIED' ? now : null,
+          },
+        });
+
+        for (const item of params.selectionsByQuestion ?? []) {
+          const ans = await tx.answer.create({
+            data: { responseId: resp.id, questionId: item.questionId },
+          });
+          for (const optId of item.optionIds) {
+            await tx.answerSelection.create({
+              data: { answerId: ans.id, optionId: optId },
+            });
+          }
+        }
+        for (const item of params.ratingsByQuestion ?? []) {
+          await tx.answer.create({
+            data: {
+              responseId: resp.id,
+              questionId: item.questionId,
+              ratingValue: item.ratingValue,
+            },
+          });
+        }
+        for (const item of params.textsByQuestion ?? []) {
+          await tx.answer.create({
+            data: {
+              responseId: resp.id,
+              questionId: item.questionId,
+              textValue: item.textValue,
+            },
+          });
+        }
+      });
+    }
+
+    it('computes MULTIPLE_CHOICE percentages (>100% and null when 0) and FREE_TEXT unlinked answers without PII on IDENTIFIED survey', async () => {
+      const owner1 = await createUser({
+        email: 'owner1-f06-05@example.edu',
+        displayName: 'Owner F06',
+        password: 'Password123!',
+        role: 'SURVEY_OWNER',
+      });
+      const respondents = await Promise.all(
+        [1, 2, 3].map((idx) =>
+          createUser({
+            email: `resp${idx}-f06-05@example.edu`,
+            displayName: `Ident Resp ${idx}`,
+            password: 'Password123!',
+            role: 'RESPONDENT',
+          })
+        )
+      );
+
+      const survey = await createSurvey(owner1.id, {
+        title: 'Extended Identified Summary',
+        status: 'PUBLISHED',
+        mode: 'IDENTIFIED',
+      });
+      const q0Rat = await createQuestion(survey.id, {
+        position: 1,
+        type: 'RATING',
+        text: 'Overall score',
+        required: true,
+      });
+      const q1Mc = await createQuestion(survey.id, {
+        position: 2,
+        type: 'MULTIPLE_CHOICE',
+        text: 'Which labs helped most?',
+        required: false,
+      });
+      const o1 = await createOption(q1Mc.id, { position: 1, text: 'Lab 5' });
+      const o2 = await createOption(q1Mc.id, { position: 2, text: 'Lab 6' });
+      const q2McEmpty = await createQuestion(survey.id, {
+        position: 3,
+        type: 'MULTIPLE_CHOICE',
+        text: 'Unanswered multi',
+        required: false,
+      });
+      const oEmpty1 = await createOption(q2McEmpty.id, { position: 1, text: 'Unused A' });
+      const oEmpty2 = await createOption(q2McEmpty.id, { position: 2, text: 'Unused B' });
+      const q3Ft = await createQuestion(survey.id, {
+        position: 4,
+        type: 'FREE_TEXT',
+        text: 'Any additional comments?',
+        required: false,
+      });
+
+      // resp1: Q1=[o1, o2], Q3="Zebra"
+      await seedExtendedDirectResponse({
+        surveyId: survey.id,
+        mode: 'IDENTIFIED',
+        respondentId: respondents[0].id,
+        ratingsByQuestion: [{ questionId: q0Rat.id, ratingValue: 5 }],
+        selectionsByQuestion: [{ questionId: q1Mc.id, optionIds: [o1.id, o2.id] }],
+        textsByQuestion: [{ questionId: q3Ft.id, textValue: 'Zebra' }],
+      });
+      // resp2: Q1=[o1], Q3="Apple"
+      await seedExtendedDirectResponse({
+        surveyId: survey.id,
+        mode: 'IDENTIFIED',
+        respondentId: respondents[1].id,
+        ratingsByQuestion: [{ questionId: q0Rat.id, ratingValue: 4 }],
+        selectionsByQuestion: [{ questionId: q1Mc.id, optionIds: [o1.id] }],
+        textsByQuestion: [{ questionId: q3Ft.id, textValue: 'Apple' }],
+      });
+      // resp3: skips optional Q1, Q2, Q3
+      await seedExtendedDirectResponse({
+        surveyId: survey.id,
+        mode: 'IDENTIFIED',
+        respondentId: respondents[2].id,
+        ratingsByQuestion: [{ questionId: q0Rat.id, ratingValue: 3 }],
+      });
+
+      const ownerToken = await loginAs(owner1.email);
+      const res = await request(app)
+        .get(`/api/v1/surveys/${survey.id}/summary`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.totalResponses).toBe(3);
+      expect(res.body.data.questions).toHaveLength(4);
+
+      expect(res.body.data.questions[1]).toEqual({
+        questionId: q1Mc.id,
+        position: 2,
+        text: 'Which labs helped most?',
+        type: 'MULTIPLE_CHOICE',
+        answered: 2,
+        options: [
+          { optionId: o1.id, text: 'Lab 5', count: 2, percent: 100 },
+          { optionId: o2.id, text: 'Lab 6', count: 1, percent: 50 },
+        ],
+      });
+
+      expect(res.body.data.questions[2]).toEqual({
+        questionId: q2McEmpty.id,
+        position: 3,
+        text: 'Unanswered multi',
+        type: 'MULTIPLE_CHOICE',
+        answered: 0,
+        options: [
+          { optionId: oEmpty1.id, text: 'Unused A', count: 0, percent: null },
+          { optionId: oEmpty2.id, text: 'Unused B', count: 0, percent: null },
+        ],
+      });
+
+      const ftQuestion = res.body.data.questions[3];
+      expect(ftQuestion).toMatchObject({
+        questionId: q3Ft.id,
+        position: 4,
+        text: 'Any additional comments?',
+        type: 'FREE_TEXT',
+        answered: 2,
+      });
+      expect(ftQuestion.answers).toHaveLength(2);
+      expect(ftQuestion.answers).toEqual(expect.arrayContaining(['Apple', 'Zebra']));
+
+      const serialized = JSON.stringify(res.body);
+      for (const r of respondents) {
+        expect(serialized).not.toContain(r.id);
+        expect(serialized).not.toContain(r.displayName);
+        expect(serialized).not.toContain(r.email);
+      }
+    });
+
+    it('suppresses ANONYMOUS free-text while open or <5 responses, and returns strictly alphabetical answers after close (>=5)', async () => {
+      const owner1 = await createUser({
+        email: 'owner1-f06-05-anon@example.edu',
+        password: 'Password123!',
+        role: 'SURVEY_OWNER',
+      });
+      const respondents = await Promise.all(
+        [1, 2, 3, 4, 5].map((idx) =>
+          createUser({
+            email: `resp${idx}-f06-05-anon@example.edu`,
+            displayName: `Anon Hidden ${idx}`,
+            password: 'Password123!',
+            role: 'RESPONDENT',
+          })
+        )
+      );
+      const ownerToken = await loginAs(owner1.email);
+
+      // 1. Open ANONYMOUS survey with 5 responses -> SURVEY_OPEN (questions: [], zero text leakage)
+      const anonOpen = await createSurvey(owner1.id, {
+        title: 'Anonymous Extended Survey',
+        status: 'PUBLISHED',
+        mode: 'ANONYMOUS',
+      });
+      const qMc = await createQuestion(anonOpen.id, {
+        position: 1,
+        type: 'MULTIPLE_CHOICE',
+        text: 'Topics',
+        required: true,
+      });
+      const o1 = await createOption(qMc.id, { position: 1, text: 'TDD' });
+      const o2 = await createOption(qMc.id, { position: 2, text: 'SQL' });
+      const qFt = await createQuestion(anonOpen.id, {
+        position: 2,
+        type: 'FREE_TEXT',
+        text: 'Free comments',
+        required: true,
+      });
+
+      const nonAlphaTexts = ['Zebra', 'Mango', 'Apple', 'Cherry', 'Banana'];
+      for (let i = 0; i < 5; i++) {
+        await seedExtendedDirectResponse({
+          surveyId: anonOpen.id,
+          mode: 'ANONYMOUS',
+          respondentId: respondents[i].id,
+          selectionsByQuestion: [
+            { questionId: qMc.id, optionIds: i < 3 ? [o1.id, o2.id] : [o1.id] },
+          ],
+          textsByQuestion: [{ questionId: qFt.id, textValue: nonAlphaTexts[i] }],
+        });
+      }
+
+      const openRes = await request(app)
+        .get(`/api/v1/surveys/${anonOpen.id}/summary`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+      expect(openRes.status).toBe(200);
+      expect(openRes.body.data).toMatchObject({
+        status: 'PUBLISHED',
+        mode: 'ANONYMOUS',
+        totalResponses: 5,
+        suppressed: true,
+        suppressionReason: 'SURVEY_OPEN',
+        questions: [],
+      });
+      for (const t of nonAlphaTexts) {
+        expect(JSON.stringify(openRes.body)).not.toContain(t);
+      }
+
+      // 2. Closed ANONYMOUS survey with 4 responses (< 5) -> BELOW_THRESHOLD
+      const anonSmall = await createSurvey(owner1.id, {
+        title: 'Anonymous Small Group Extended',
+        status: 'CLOSED',
+        mode: 'ANONYMOUS',
+      });
+      const qSmallFt = await createQuestion(anonSmall.id, {
+        position: 1,
+        type: 'FREE_TEXT',
+        text: 'Secret comment',
+        required: true,
+      });
+      for (let i = 0; i < 4; i++) {
+        await seedExtendedDirectResponse({
+          surveyId: anonSmall.id,
+          mode: 'ANONYMOUS',
+          respondentId: respondents[i].id,
+          textsByQuestion: [{ questionId: qSmallFt.id, textValue: `Secret-${i}` }],
+        });
+      }
+      const smallRes = await request(app)
+        .get(`/api/v1/surveys/${anonSmall.id}/summary`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+      expect(smallRes.status).toBe(200);
+      expect(smallRes.body.data).toMatchObject({
+        status: 'CLOSED',
+        mode: 'ANONYMOUS',
+        totalResponses: 4,
+        suppressed: true,
+        suppressionReason: 'BELOW_THRESHOLD',
+        questions: [],
+      });
+      expect(JSON.stringify(smallRes.body)).not.toContain('Secret-0');
+
+      // 3. Close 5-response ANONYMOUS survey -> released with alphabetical FREE_TEXT answers & >100% MULTIPLE_CHOICE
+      const closeRes = await request(app)
+        .post(`/api/v1/surveys/${anonOpen.id}/close`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({});
+      expect(closeRes.status).toBe(200);
+
+      const closedRes = await request(app)
+        .get(`/api/v1/surveys/${anonOpen.id}/summary`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+      expect(closedRes.status).toBe(200);
+      expect(closedRes.body.data).toMatchObject({
+        status: 'CLOSED',
+        mode: 'ANONYMOUS',
+        totalResponses: 5,
+        suppressed: false,
+        suppressionReason: null,
+      });
+      expect(closedRes.body.data.questions).toEqual([
+        {
+          questionId: qMc.id,
+          position: 1,
+          text: 'Topics',
+          type: 'MULTIPLE_CHOICE',
+          answered: 5,
+          options: [
+            { optionId: o1.id, text: 'TDD', count: 5, percent: 100 },
+            { optionId: o2.id, text: 'SQL', count: 3, percent: 60 },
+          ],
+        },
+        {
+          questionId: qFt.id,
+          position: 2,
+          text: 'Free comments',
+          type: 'FREE_TEXT',
+          answered: 5,
+          answers: ['Apple', 'Banana', 'Cherry', 'Mango', 'Zebra'],
+        },
+      ]);
+
+      const serializedClosed = JSON.stringify(closedRes.body);
+      for (const r of respondents) {
+        expect(serializedClosed).not.toContain(r.id);
+        expect(serializedClosed).not.toContain(r.displayName);
+        expect(serializedClosed).not.toContain(r.email);
       }
     });
   });
