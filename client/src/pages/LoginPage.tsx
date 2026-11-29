@@ -42,7 +42,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, currentUse
     } else if (role === 'RESPONDENT') {
       navigate('/available', { replace: true });
     } else if (role === 'ADMIN') {
-      navigate('/', { replace: true });
+      navigate('/admin/users', { replace: true });
     } else {
       navigate('/', { replace: true });
     }

@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Link, Navigate } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { EmptyState } from './components/EmptyState';
 import { LoginPage } from './pages/LoginPage';
-import { AdminHomePage } from './pages/AdminHomePage';
+import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { MySurveysPage } from './pages/owner/MySurveysPage';
 import { NewSurveyPage } from './pages/owner/NewSurveyPage';
 import { SurveyDetailPage } from './pages/owner/SurveyDetailPage';
@@ -66,7 +66,7 @@ function RootRedirect({ user }: { user: UserInfo | null }) {
     return <HomePage />;
   }
   if (user.role === 'ADMIN') {
-    return <AdminHomePage />;
+    return <Navigate to="/admin/users" replace />;
   }
   if (user.role === 'SURVEY_OWNER') {
     return <Navigate to="/my-surveys" replace />;
@@ -185,6 +185,22 @@ export function App() {
             element={
               <ProtectedRoute>
                 <SummaryPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute>
+                <Navigate to="/admin/users" replace />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/users"
+            element={
+              <ProtectedRoute>
+                <AdminUsersPage currentUser={currentUser} />
               </ProtectedRoute>
             }
           />

@@ -50,15 +50,15 @@ test.describe('F-01 Authentication & UI Sessions E2E', () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test('Admin login redirects to / and shows administrator notice with zero survey links', async ({ page }) => {
+  test('Admin login redirects to /admin/users and shows user accounts with zero survey links', async ({ page }) => {
     await page.goto('/login');
 
     await page.fill('#email', 'admin1@example.edu');
     await page.fill('#password', SEED_PASSWORD);
     await page.click('button[type="submit"]');
 
-    await expect(page).toHaveURL('/');
-    await expect(page.locator('body')).toContainText('Signed in as Administrator. Account administration arrives in Sprint 3.');
+    await expect(page).toHaveURL(/\/admin\/users$/);
+    await expect(page.locator('h1')).toContainText('User Accounts');
 
     // Ensure no survey links in navigation
     await expect(page.locator('header a[href="/my-surveys"]')).toHaveCount(0);
