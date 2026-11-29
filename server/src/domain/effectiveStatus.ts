@@ -15,7 +15,11 @@ export function effectiveStatus(
   if (survey.status === 'CLOSED') {
     return 'CLOSED';
   }
-  if (survey.closeAt !== null && survey.closeAt.getTime() <= now.getTime()) {
+  if (
+    survey.status === 'PUBLISHED' &&
+    survey.closeAt !== null &&
+    survey.closeAt.getTime() <= now.getTime()
+  ) {
     return 'CLOSED';
   }
   return survey.status;

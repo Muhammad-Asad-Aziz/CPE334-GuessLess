@@ -5,14 +5,16 @@ import { requireRole } from '../middleware/requireRole';
 import { validate } from '../middleware/validate';
 import { responseService } from '../services/ResponseService';
 import { NotFoundError } from '../errors';
+import { logger } from '../lib/logger';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const answerItemSchema = z
   .object({
     questionId: z.string().uuid(),
-    optionIds: z.array(z.string().uuid()).min(1).optional(),
+    optionIds: z.array(z.string().uuid()).optional(),
     rating: z.number().optional(),
+    text: z.string().optional(),
   })
   .strict();
 
@@ -45,6 +47,17 @@ responsesRouter.post(
         req.body,
         testAnswerWriter
       );
+
+      if (!('responseId' in result)) {
+        logger.info(
+          {
+            userId: req.user!.id,
+            route: '/api/v1/surveys/:id/responses',
+            status: 201,
+          },
+          'Anonymous response submitted'
+        );
+      }
 
       res.status(201).json({ data: result });
     } catch (err) {

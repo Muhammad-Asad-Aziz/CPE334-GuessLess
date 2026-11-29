@@ -5,9 +5,13 @@ import { apiFetch, ApiClientError } from '../../lib/apiClient';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { Spinner } from '../../components/Spinner';
 import {
+  ANONYMOUS_MODE_NOTICE,
+  bangkokDateTimeLocalToIso,
   IDENTIFIED_MODE_NOTICE,
+  isChoiceQuestionType,
   mapDetailsToFieldErrors,
   type QuestionType,
+  type ResponseMode,
   type SurveyDetail,
 } from './ownerUtils';
 
@@ -45,8 +49,10 @@ export const NewSurveyPage: React.FC = () => {
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [mode, setMode] = useState<ResponseMode>('IDENTIFIED');
   const [maxResponsesInput, setMaxResponsesInput] = useState('');
   const [maxResponsesBadInput, setMaxResponsesBadInput] = useState(false);
+  const [closeAtInput, setCloseAtInput] = useState('');
   const [questions, setQuestions] = useState<DraftQuestion[]>([]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<ApiClientError | null>(null);
@@ -99,7 +105,7 @@ export const NewSurveyPage: React.FC = () => {
       prev.map((q, idx) => {
         if (idx !== index) return q;
         const updated = { ...q, ...patch };
-        if (patch.type === 'RATING') {
+        if (patch.type === 'RATING' || patch.type === 'FREE_TEXT') {
           updated.options = [];
         }
         return updated;
@@ -171,6 +177,12 @@ export const NewSurveyPage: React.FC = () => {
     if (questions.length > MAX_QUESTIONS) {
       errors.questions = `A survey can have at most ${MAX_QUESTIONS} questions.`;
     }
+    if (closeAtInput.trim().length > 0) {
+      const closeAtIso = bangkokDateTimeLocalToIso(closeAtInput);
+      if (!closeAtIso || new Date(closeAtIso).getTime() <= Date.now()) {
+        errors.closeAt = 'Scheduled close date must be in the future.';
+      }
+    }
 
     questions.forEach((q, i) => {
       const trimmedText = q.text.trim();
@@ -180,7 +192,7 @@ export const NewSurveyPage: React.FC = () => {
         errors[`questions.${i}.text`] = `Question text must be at most ${MAX_QUESTION_TEXT_LENGTH} characters.`;
       }
 
-      if (q.type === 'SINGLE_CHOICE') {
+      if (isChoiceQuestionType(q.type)) {
         if (q.options.length > MAX_OPTIONS_PER_QUESTION) {
           errors[`questions.${i}.options`] = `At most ${MAX_OPTIONS_PER_QUESTION} options are allowed.`;
         }
@@ -225,21 +237,23 @@ export const NewSurveyPage: React.FC = () => {
 
     try {
       const trimmedMaxResponses = maxResponsesInput.trim();
+      const closeAtIso = bangkokDateTimeLocalToIso(closeAtInput);
       const payload = {
         title: title.trim(),
         description,
-        mode: 'IDENTIFIED' as const,
+        mode,
         maxResponses: trimmedMaxResponses === '' ? null : Number(trimmedMaxResponses),
+        closeAt: closeAtIso,
         questions: questions.map((q) =>
-          q.type === 'SINGLE_CHOICE'
+          isChoiceQuestionType(q.type)
             ? {
-                type: 'SINGLE_CHOICE' as const,
+                type: q.type,
                 text: q.text.trim(),
                 required: q.required,
                 options: q.options.map((opt) => ({ text: opt.text.trim() })),
               }
             : {
-                type: 'RATING' as const,
+                type: q.type,
                 text: q.text.trim(),
                 required: q.required,
               }
@@ -282,11 +296,6 @@ export const NewSurveyPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="rounded-lg bg-[#EAF6EF] border border-[#B7DFC7] px-4 py-3 text-sm text-[#006B3C]">
-        <span className="font-semibold">Response mode: </span>
-        {IDENTIFIED_MODE_NOTICE}
-      </div>
-
       {apiError && (
         <ErrorBanner
           message={apiError.message}
@@ -302,6 +311,60 @@ export const NewSurveyPage: React.FC = () => {
         noValidate
         className="space-y-6 bg-white rounded-lg border border-gray-200 p-4 sm:p-6 shadow-sm"
       >
+        <fieldset className="space-y-2.5">
+          <legend className="block text-sm font-medium text-gray-900">Response mode</legend>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label
+              htmlFor="survey-mode-identified"
+              className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition-colors ${
+                mode === 'IDENTIFIED'
+                  ? 'border-[#006B3C] bg-[#EAF6EF]/70'
+                  : 'border-gray-300 bg-white hover:bg-gray-50'
+              }`}
+            >
+              <input
+                id="survey-mode-identified"
+                name="mode"
+                type="radio"
+                value="IDENTIFIED"
+                checked={mode === 'IDENTIFIED'}
+                onChange={() => setMode('IDENTIFIED')}
+                className="mt-0.5 h-4 w-4 text-[#006B3C] focus:ring-[#006B3C] accent-[#006B3C] shrink-0"
+              />
+              <span className="space-y-0.5 text-sm">
+                <span className="block font-semibold text-gray-900">Identified</span>
+                <span className="block text-xs text-gray-700 leading-relaxed">
+                  {IDENTIFIED_MODE_NOTICE}
+                </span>
+              </span>
+            </label>
+
+            <label
+              htmlFor="survey-mode-anonymous"
+              className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition-colors ${
+                mode === 'ANONYMOUS'
+                  ? 'border-indigo-700 bg-indigo-50/70'
+                  : 'border-gray-300 bg-white hover:bg-gray-50'
+              }`}
+            >
+              <input
+                id="survey-mode-anonymous"
+                name="mode"
+                type="radio"
+                value="ANONYMOUS"
+                checked={mode === 'ANONYMOUS'}
+                onChange={() => setMode('ANONYMOUS')}
+                className="mt-0.5 h-4 w-4 text-indigo-700 focus:ring-indigo-700 accent-indigo-700 shrink-0"
+              />
+              <span className="space-y-0.5 text-sm">
+                <span className="block font-semibold text-gray-900">Anonymous</span>
+                <span className="block text-xs text-gray-700 leading-relaxed">
+                  {ANONYMOUS_MODE_NOTICE}
+                </span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
         <div className="space-y-1.5">
           <label htmlFor="survey-title" className="block text-sm font-medium text-gray-900">
             Title
@@ -420,6 +483,56 @@ export const NewSurveyPage: React.FC = () => {
           )}
         </div>
 
+        <div className="space-y-1.5">
+          <label htmlFor="survey-close-at" className="block text-sm font-medium text-gray-900">
+            Scheduled close date and time (optional, Asia/Bangkok)
+          </label>
+          <p id="survey-close-at-hint" className="text-xs text-gray-500">
+            Leave blank for no automatic close date. If set, must be in the future (UTC+7).
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              id="survey-close-at"
+              name="closeAt"
+              type="datetime-local"
+              data-field-key="closeAt"
+              value={closeAtInput}
+              onChange={(e) => {
+                setCloseAtInput(e.target.value);
+                clearFieldError('closeAt');
+              }}
+              aria-invalid={Boolean(fieldErrors.closeAt)}
+              aria-describedby={
+                fieldErrors.closeAt
+                  ? 'survey-close-at-hint survey-close-at-error'
+                  : 'survey-close-at-hint'
+              }
+              className="block w-full sm:max-w-xs rounded-md border border-gray-400 px-3 py-2.5 text-base text-gray-900 focus:border-[#006B3C] focus:outline-none focus:ring-2 focus:ring-[#006B3C]"
+            />
+            {closeAtInput && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCloseAtInput('');
+                  clearFieldError('closeAt');
+                }}
+                className="px-3 py-2.5 min-h-[44px] rounded-md border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Clear close date
+              </button>
+            )}
+          </div>
+          {fieldErrors.closeAt && (
+            <p
+              id="survey-close-at-error"
+              role="alert"
+              className="text-xs text-red-700 font-medium"
+            >
+              {fieldErrors.closeAt}
+            </p>
+          )}
+        </div>
+
         <section aria-labelledby="questions-heading" className="space-y-4 pt-2 border-t border-gray-200">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -449,7 +562,7 @@ export const NewSurveyPage: React.FC = () => {
 
           {questions.length === 0 ? (
             <div className="rounded-md border border-dashed border-gray-300 bg-gray-50 p-6 text-center text-sm text-gray-600">
-              No questions added yet. Click &ldquo;Add question&rdquo; to add a single-choice or rating question, or save this as an incomplete draft.
+              No questions added yet. Click &ldquo;Add question&rdquo; to add a question, or save this as an incomplete draft.
             </div>
           ) : (
             <ol className="space-y-4">
@@ -523,7 +636,9 @@ export const NewSurveyPage: React.FC = () => {
                           className="block w-full rounded-md border border-gray-400 bg-white px-3 py-2.5 text-base text-gray-900 focus:border-[#006B3C] focus:outline-none focus:ring-2 focus:ring-[#006B3C]"
                         >
                           <option value="SINGLE_CHOICE">Single choice</option>
+                          <option value="MULTIPLE_CHOICE">Multiple choice (select many)</option>
                           <option value="RATING">Rating 1–5</option>
+                          <option value="FREE_TEXT">Free text</option>
                         </select>
                         {fieldErrors[`questions.${qIndex}.type`] && (
                           <p role="alert" className="text-xs font-medium text-red-700">
@@ -571,7 +686,7 @@ export const NewSurveyPage: React.FC = () => {
                       </label>
                     </div>
 
-                    {question.type === 'SINGLE_CHOICE' ? (
+                    {isChoiceQuestionType(question.type) ? (
                       <div className="space-y-3 pt-2 border-t border-gray-200">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-sm font-medium text-gray-800">
@@ -654,6 +769,10 @@ export const NewSurveyPage: React.FC = () => {
                           </ul>
                         )}
                       </div>
+                    ) : question.type === 'FREE_TEXT' ? (
+                      <p className="text-xs text-gray-600 pt-1">
+                        Respondents can enter up to 1,000 characters.
+                      </p>
                     ) : (
                       <p className="text-xs text-gray-600 pt-1">
                         Rating scale is fixed at 1–5.

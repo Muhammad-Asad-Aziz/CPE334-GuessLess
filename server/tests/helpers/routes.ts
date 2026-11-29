@@ -107,6 +107,34 @@ export const PROTECTED_ROUTES: RouteSpec[] = [
     allowedRoles: ['RESPONDENT'],
     description: 'Get specific response by id',
   },
+  {
+    id: 15,
+    method: 'PATCH',
+    path: '/api/v1/surveys/:id',
+    allowedRoles: ['SURVEY_OWNER'],
+    description: 'Edit draft or allowed post-publish survey fields',
+  },
+  {
+    id: 16,
+    method: 'DELETE',
+    path: '/api/v1/surveys/:id',
+    allowedRoles: ['SURVEY_OWNER'],
+    description: 'Delete own draft survey',
+  },
+  {
+    id: 17,
+    method: 'PUT',
+    path: '/api/v1/surveys/:id/eligibility',
+    allowedRoles: ['SURVEY_OWNER'],
+    description: 'Update survey respondent eligibility',
+  },
+  {
+    id: 18,
+    method: 'GET',
+    path: '/api/v1/respondents',
+    allowedRoles: ['SURVEY_OWNER'],
+    description: 'List active respondents for eligibility picker',
+  },
 ];
 
 export const PUBLIC_ROUTES = [

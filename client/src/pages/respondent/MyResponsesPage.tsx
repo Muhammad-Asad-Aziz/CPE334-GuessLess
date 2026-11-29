@@ -11,7 +11,9 @@ export interface MyResponseItem {
   title: string;
   mode: 'IDENTIFIED' | 'ANONYMOUS';
   status: 'DRAFT' | 'PUBLISHED' | 'CLOSED';
+  participated?: boolean;
   participatedDay: string;
+  answersAvailable?: boolean;
   responseId?: string;
   submittedAt?: string;
 }
@@ -78,39 +80,55 @@ export const MyResponsesPage: React.FC = () => {
         />
       ) : (
         <div className="space-y-3">
-          {items.map((item) => (
-            <Link
-              key={item.surveyId}
-              to={`/my-responses/${item.surveyId}`}
-              className="block bg-white rounded-lg border border-gray-200 p-5 shadow-sm hover:border-[#006B3C] hover:shadow transition-all"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
-                        item.status === 'PUBLISHED'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-gray-100 text-gray-700'
-                      }`}
-                    >
-                      {item.status === 'PUBLISHED' ? 'Published' : 'Closed'}
-                    </span>
-                    <span className="text-xs text-gray-500 font-mono">
-                      Participated: {item.participatedDay}
-                    </span>
+          {items.map((item) => {
+            const isAnonymous = item.mode === 'ANONYMOUS' || item.answersAvailable === false;
+            return (
+              <Link
+                key={item.surveyId}
+                to={`/my-responses/${item.surveyId}`}
+                className="block bg-white rounded-lg border border-gray-200 p-5 shadow-sm hover:border-[#006B3C] hover:shadow transition-all"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                          item.status === 'PUBLISHED'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-gray-100 text-gray-700'
+                        }`}
+                      >
+                        {item.status === 'PUBLISHED' ? 'Published' : 'Closed'}
+                      </span>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                          isAnonymous
+                            ? 'bg-indigo-50 text-indigo-800 border border-indigo-200'
+                            : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        }`}
+                      >
+                        {isAnonymous ? 'Anonymous' : 'Identified'}
+                      </span>
+                      <span className="text-xs text-gray-500 font-mono">
+                        Participated: {item.participatedDay}
+                      </span>
+                    </div>
+
+                    <h2 className="text-lg font-semibold text-gray-900 break-words">{item.title}</h2>
                   </div>
 
-                  <h2 className="text-lg font-semibold text-gray-900">{item.title}</h2>
+                  <div className="flex items-center text-sm font-medium text-[#006B3C] shrink-0">
+                    <span>
+                      {isAnonymous
+                        ? 'Participated — answers not linked (anonymous)'
+                        : 'View submission'}
+                    </span>
+                    <ArrowRight className="w-4 h-4 ml-1 shrink-0" />
+                  </div>
                 </div>
-
-                <div className="flex items-center text-sm font-medium text-[#006B3C]">
-                  <span>View submission</span>
-                  <ArrowRight className="w-4 h-4 ml-1" />
-                </div>
-              </div>
-            </Link>
-          ))}
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>

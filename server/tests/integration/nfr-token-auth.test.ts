@@ -9,7 +9,7 @@ import { createUser, createSurveyWithQuestions, createResponse } from '../helper
 import { PROTECTED_ROUTES, PUBLIC_ROUTES, assertRoutesComplete } from '../helpers/routes';
 import { getConfig } from '../../src/config/index';
 
-describe('TEST-NFR-03: Token Authentication Sweep Across 14 Protected Endpoints (NFR-03, SDS 6)', () => {
+describe('TEST-NFR-03: Token Authentication Sweep Across 18 Protected Endpoints (NFR-03, SDS 6)', () => {
   const config = getConfig();
   let surveyId: string;
   let responseId: string;
@@ -124,7 +124,7 @@ describe('TEST-NFR-03: Token Authentication Sweep Across 14 Protected Endpoints 
     });
   });
 
-  describe('Sweep of 14 Protected Endpoints across 5 Invalid Token States (70 requests)', () => {
+  describe('Sweep of 18 Protected Endpoints across 5 Invalid Token States (90 requests)', () => {
     const invalidTokenCases = [
       {
         name: 'missing Authorization header',
@@ -165,8 +165,8 @@ describe('TEST-NFR-03: Token Authentication Sweep Across 14 Protected Endpoints 
             req.set('Authorization', authHeader);
           }
 
-          if (route.method === 'POST') {
-            req.send({ answers: [] });
+          if (route.method === 'POST' || route.method === 'PATCH' || route.method === 'PUT') {
+            req.send(route.method === 'PUT' ? { eligibility: 'ALL' } : { answers: [] });
           }
 
           const res = await req;

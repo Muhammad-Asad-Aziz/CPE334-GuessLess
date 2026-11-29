@@ -34,8 +34,9 @@ describe('Effective Status Calculation (SDS 4.5, FR-14, BR-02)', () => {
     ).toBe('CLOSED');
   });
 
-  it('returns CLOSED when closeAt <= now even if stored status is DRAFT', () => {
+  it('keeps DRAFT status when stored status is DRAFT even if closeAt <= now (TEST-F05-04 TDD, F-05 2.1)', () => {
     const pastClose = new Date('2026-11-09T00:00:00.000Z');
-    expect(effectiveStatus({ status: 'DRAFT', closeAt: pastClose }, now)).toBe('CLOSED');
+    expect(effectiveStatus({ status: 'DRAFT', closeAt: pastClose }, now)).toBe('DRAFT');
+    expect(effectiveStatus({ status: 'DRAFT', closeAt: now }, now)).toBe('DRAFT');
   });
 });

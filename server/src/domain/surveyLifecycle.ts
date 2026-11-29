@@ -8,6 +8,7 @@ export interface PublishCheckFailure {
 
 export interface SurveyForPublishChecks {
   title: string;
+  closeAt?: Date | null;
   questions: ReadonlyArray<{
     type: QuestionType;
     position?: number;
@@ -26,15 +27,21 @@ export type SurveyChangeKind =
   | 'REMOVE_OPTION'
   | 'CHANGE_OPTION'
   | 'CHANGE_MODE'
+  | 'CHANGE_MAX_RESPONSES'
   | 'CHANGE_TITLE'
-  | 'CHANGE_DESCRIPTION';
+  | 'CHANGE_DESCRIPTION'
+  | 'CHANGE_CLOSE_AT'
+  | 'CHANGE_ELIGIBILITY';
 
-export type SurveyChangeResult = 'ALLOWED' | 'SURVEY_LOCKED';
+export type SurveyChangeResult = 'ALLOWED' | 'SURVEY_LOCKED' | 'INVALID_STATE_TRANSITION';
 
 /**
  * Evaluates every BR-04 publication requirement and returns all failed checks.
  */
-export function publishChecks(survey: SurveyForPublishChecks): PublishCheckFailure[] {
+export function publishChecks(
+  survey: SurveyForPublishChecks,
+  now: Date = new Date()
+): PublishCheckFailure[] {
   const failures: PublishCheckFailure[] = [];
 
   if (survey.title.trim().length === 0) {
@@ -43,23 +50,26 @@ export function publishChecks(survey: SurveyForPublishChecks): PublishCheckFailu
 
   if (survey.questions.length === 0) {
     failures.push({ field: 'questions', issue: 'at least 1 question is required to publish' });
-    return failures;
+  } else {
+    const orderedQuestions = survey.questions
+      .map((question, originalIndex) => ({ question, originalIndex }))
+      .sort((a, b) => (a.question.position ?? a.originalIndex) - (b.question.position ?? b.originalIndex))
+      .map((entry) => entry.question);
+
+    for (let i = 0; i < orderedQuestions.length; i++) {
+      const question = orderedQuestions[i];
+      const isChoice = question.type === 'SINGLE_CHOICE' || question.type === 'MULTIPLE_CHOICE';
+      if (isChoice && (question.options?.length ?? 0) < 2) {
+        failures.push({
+          field: `questions[${i}].options`,
+          issue: 'a choice question needs at least 2 options to publish',
+        });
+      }
+    }
   }
 
-  const orderedQuestions = survey.questions
-    .map((question, originalIndex) => ({ question, originalIndex }))
-    .sort((a, b) => (a.question.position ?? a.originalIndex) - (b.question.position ?? b.originalIndex))
-    .map((entry) => entry.question);
-
-  for (let i = 0; i < orderedQuestions.length; i++) {
-    const question = orderedQuestions[i];
-    const isChoice = question.type === 'SINGLE_CHOICE' || question.type === 'MULTIPLE_CHOICE';
-    if (isChoice && (question.options?.length ?? 0) < 2) {
-      failures.push({
-        field: `questions[${i}].options`,
-        issue: 'a choice question needs at least 2 options to publish',
-      });
-    }
+  if (survey.closeAt !== null && survey.closeAt !== undefined && survey.closeAt.getTime() <= now.getTime()) {
+    failures.push({ field: 'closeAt', issue: 'must be in the future to publish' });
   }
 
   return failures;
@@ -73,7 +83,7 @@ export function canTransition(from: SurveyStatus, to: SurveyStatus): boolean {
 }
 
 /**
- * Enforces BR-03 immutability: questions, options, and mode are locked after publication.
+ * Enforces BR-03 immutability and FR-14/FR-15 open-state edit rules.
  */
 export function checkSurveyChange(
   status: SurveyStatus,
@@ -84,6 +94,9 @@ export function checkSurveyChange(
   }
   if (change === 'CHANGE_TITLE' || change === 'CHANGE_DESCRIPTION') {
     return 'ALLOWED';
+  }
+  if (change === 'CHANGE_CLOSE_AT' || change === 'CHANGE_ELIGIBILITY') {
+    return status === 'PUBLISHED' ? 'ALLOWED' : 'INVALID_STATE_TRANSITION';
   }
   return 'SURVEY_LOCKED';
 }

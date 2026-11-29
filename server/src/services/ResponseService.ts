@@ -18,15 +18,25 @@ export interface PaginationParams {
 export class ResponseService {
   /**
    * FR-08: Browse available surveys for respondent.
-   * Returns stored status PUBLISHED, closeAt null or > now, eligibility ALL,
+   * Returns stored status PUBLISHED, closeAt null or > now, and caller eligible (ALL or in SurveyEligibility),
    * ordered newest published first, paginated, with alreadyResponded flag.
    */
   async browseAvailable(respondentId: string, { page = 1, pageSize = 20 }: PaginationParams = {}) {
     const now = new Date();
     const where = {
       status: 'PUBLISHED' as const,
-      eligibility: 'ALL' as const,
-      OR: [{ closeAt: null }, { closeAt: { gt: now } }],
+      AND: [
+        { OR: [{ closeAt: null }, { closeAt: { gt: now } }] },
+        {
+          OR: [
+            { eligibility: 'ALL' as const },
+            {
+              eligibility: 'SELECTED' as const,
+              eligibleUsers: { some: { respondentId } },
+            },
+          ],
+        },
+      ],
     };
 
     const [total, surveys] = await Promise.all([
@@ -93,10 +103,18 @@ export class ResponseService {
             },
           },
         },
+        eligibleUsers: {
+          where: { respondentId },
+          select: { respondentId: true },
+        },
       },
     });
 
     if (!survey || survey.status === 'DRAFT') {
+      throw new NotFoundError('Survey not found.');
+    }
+
+    if (survey.eligibility === 'SELECTED' && survey.eligibleUsers.length === 0) {
       throw new NotFoundError('Survey not found.');
     }
 
@@ -121,6 +139,7 @@ export class ResponseService {
         description: survey.description,
         mode: survey.mode,
         maxResponses: survey.maxResponses,
+        closeAt: survey.closeAt,
         alreadyResponded: Boolean(participation),
         questions: survey.questions.map((q) => ({
           id: q.id,
@@ -155,7 +174,7 @@ export class ResponseService {
       // 0. Acquire row lock on target Survey to serialize concurrent final-slot submissions (CHG-14, NFR-06)
       await tx.$queryRaw`SELECT id FROM "Survey" WHERE id = ${surveyId}::uuid FOR UPDATE`;
 
-      // 1. Read survey with questions and options
+      // 1. Read survey with questions, options, and caller eligibility
       const survey = await tx.survey.findUnique({
         where: { id: surveyId },
         include: {
@@ -167,10 +186,18 @@ export class ResponseService {
               },
             },
           },
+          eligibleUsers: {
+            where: { respondentId },
+            select: { respondentId: true },
+          },
         },
       });
 
       if (!survey || survey.status === 'DRAFT') {
+        throw new NotFoundError('Survey not found.');
+      }
+
+      if (survey.eligibility === 'SELECTED' && survey.eligibleUsers.length === 0) {
         throw new NotFoundError('Survey not found.');
       }
 
@@ -216,13 +243,14 @@ export class ResponseService {
         throw mapPrismaError(err);
       }
 
-      // 6. Insert Response
+      // 6. Insert Response (BR-10: ANONYMOUS omits respondentId and submittedAt)
+      const isAnonymous = survey.mode === 'ANONYMOUS';
       const response = await tx.response.create({
         data: {
           surveyId,
-          mode: 'IDENTIFIED',
-          respondentId,
-          submittedAt: now,
+          mode: survey.mode,
+          respondentId: isAnonymous ? null : respondentId,
+          submittedAt: isAnonymous ? null : now,
           submittedDay: bangkokDate,
         },
       });
@@ -235,7 +263,7 @@ export class ResponseService {
           const question = survey.questions.find((q) => q.id === ans.questionId);
           if (!question) continue;
 
-          if (question.type === 'SINGLE_CHOICE') {
+          if (question.type === 'SINGLE_CHOICE' || question.type === 'MULTIPLE_CHOICE') {
             const answerRow = await tx.answer.create({
               data: {
                 responseId: response.id,
@@ -261,6 +289,18 @@ export class ResponseService {
                 ratingValue: ans.rating,
               },
             });
+          } else if (
+            question.type === 'FREE_TEXT' &&
+            typeof ans.text === 'string' &&
+            ans.text.trim().length > 0
+          ) {
+            await tx.answer.create({
+              data: {
+                responseId: response.id,
+                questionId: ans.questionId,
+                textValue: ans.text,
+              },
+            });
           }
         }
       }
@@ -279,6 +319,13 @@ export class ResponseService {
             },
           });
         }
+      }
+
+      if (isAnonymous) {
+        return {
+          surveyId: survey.id,
+          submitted: true as const,
+        };
       }
 
       return {
@@ -309,29 +356,51 @@ export class ResponseService {
       }),
     ]);
 
-    const surveyIds = participations.map((p) => p.surveyId);
-    const responses = await prisma.response.findMany({
-      where: {
-        respondentId,
-        surveyId: { in: surveyIds },
-      },
-      select: {
-        id: true,
-        surveyId: true,
-        submittedAt: true,
-      },
-    });
+    const identifiedSurveyIds = participations
+      .filter((p) => p.survey.mode === 'IDENTIFIED')
+      .map((p) => p.surveyId);
+    const responses =
+      identifiedSurveyIds.length > 0
+        ? await prisma.response.findMany({
+            where: {
+              respondentId,
+              surveyId: { in: identifiedSurveyIds },
+            },
+            select: {
+              id: true,
+              surveyId: true,
+              submittedAt: true,
+            },
+          })
+        : [];
     const responseMap = new Map(responses.map((r) => [r.surveyId, r]));
 
     const now = new Date();
     const data = participations.map((p) => {
+      const participatedDay = calendarDay(p.participatedDay);
+      const status = effectiveStatus(p.survey, now);
+
+      if (p.survey.mode === 'ANONYMOUS') {
+        return {
+          surveyId: p.surveyId,
+          title: p.survey.title,
+          mode: 'ANONYMOUS' as const,
+          status,
+          participated: true as const,
+          participatedDay,
+          answersAvailable: false as const,
+        };
+      }
+
       const resp = responseMap.get(p.surveyId);
       return {
         surveyId: p.surveyId,
         title: p.survey.title,
-        mode: p.survey.mode,
-        status: effectiveStatus(p.survey, now),
-        participatedDay: calendarDay(p.participatedDay),
+        mode: 'IDENTIFIED' as const,
+        status,
+        participated: true as const,
+        participatedDay,
+        answersAvailable: true as const,
         responseId: resp?.id,
         submittedAt: resp?.submittedAt ?? null,
       };
@@ -350,8 +419,38 @@ export class ResponseService {
   /**
    * FR-09: Get own response by surveyId.
    * Scoped strictly by respondentId = caller.
+   * For ANONYMOUS surveys, returns participation day only without querying Response (BR-10).
    */
   async getMyResponse(surveyId: string, respondentId: string) {
+    const participation = await prisma.participation.findUnique({
+      where: {
+        surveyId_respondentId: {
+          surveyId,
+          respondentId,
+        },
+      },
+      include: {
+        survey: true,
+      },
+    });
+
+    if (!participation) {
+      throw new NotFoundError('Submission not found.');
+    }
+
+    if (participation.survey.mode === 'ANONYMOUS') {
+      return {
+        data: {
+          surveyId: participation.surveyId,
+          title: participation.survey.title,
+          mode: 'ANONYMOUS' as const,
+          participated: true as const,
+          participatedDay: calendarDay(participation.participatedDay),
+          answersAvailable: false as const,
+        },
+      };
+    }
+
     const response = await prisma.response.findUnique({
       where: {
         surveyId_respondentId: {
@@ -375,6 +474,11 @@ export class ResponseService {
         answers: {
           include: {
             selections: {
+              orderBy: {
+                option: {
+                  position: 'asc',
+                },
+              },
               include: {
                 option: true,
               },
@@ -393,7 +497,7 @@ export class ResponseService {
 
   /**
    * FR-09: Get own response by responseId.
-   * Scoped strictly by respondentId = caller.
+   * Scoped strictly by respondentId = caller and mode = IDENTIFIED.
    */
   async getResponseById(responseId: string, respondentId: string) {
     const response = await prisma.response.findUnique({
@@ -414,6 +518,11 @@ export class ResponseService {
         answers: {
           include: {
             selections: {
+              orderBy: {
+                option: {
+                  position: 'asc',
+                },
+              },
               include: {
                 option: true,
               },
@@ -423,7 +532,7 @@ export class ResponseService {
       },
     });
 
-    if (!response || response.respondentId !== respondentId) {
+    if (!response || response.respondentId !== respondentId || response.mode !== 'IDENTIFIED') {
       throw new NotFoundError('Submission not found.');
     }
 
@@ -448,6 +557,7 @@ export class ResponseService {
         type: q.type,
         selectedOptions,
         rating: ans?.ratingValue ?? null,
+        textValue: ans?.textValue ?? null,
       };
     });
 
@@ -458,6 +568,7 @@ export class ResponseService {
         title: response.survey.title,
         mode: response.mode,
         submittedAt: response.submittedAt,
+        answersAvailable: true as const,
         answers: formattedAnswers,
       },
     };

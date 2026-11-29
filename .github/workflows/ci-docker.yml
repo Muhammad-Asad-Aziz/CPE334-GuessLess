@@ -3,7 +3,7 @@ name: CI & Docker Build
 on:
   workflow_call:
   pull_request:
-    branches: [main, staging]
+    branches: [main, staging, '*-staging']
   workflow_dispatch:
 
 permissions:

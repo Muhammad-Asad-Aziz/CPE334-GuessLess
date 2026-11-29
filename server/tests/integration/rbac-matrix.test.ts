@@ -144,7 +144,7 @@ describe('TEST-F01-05 & TEST-NFR-05: Complete RBAC Matrix & Strict Body Guard (B
     });
   });
 
-  describe('Complete Table-Driven RBAC Matrix Across All 14 Protected Routes (TEST-NFR-05)', () => {
+  describe('Complete Table-Driven RBAC Matrix Across All 18 Protected Routes (TEST-NFR-05)', () => {
     const ALL_ROLES: Role[] = ['RESPONDENT', 'SURVEY_OWNER', 'ADMIN'];
 
     const tokenByRole: Record<Role, () => string> = {
@@ -181,8 +181,12 @@ describe('TEST-F01-05 & TEST-NFR-05: Complete RBAC Matrix & Strict Body Guard (B
           const req = (request(app) as any)[route.method.toLowerCase()](resolvedPath)
             .set('Authorization', `Bearer ${tokenByRole[disallowedRole]()}`);
 
-          if (route.method === 'POST') {
-            req.send({ answers: [], title: 'Unauthorized survey' });
+          if (route.method === 'POST' || route.method === 'PATCH' || route.method === 'PUT') {
+            req.send(
+              route.method === 'PUT'
+                ? { eligibility: 'ALL' }
+                : { answers: [], title: 'Unauthorized survey' }
+            );
           }
 
           const res = await req;
@@ -261,6 +265,20 @@ describe('TEST-F01-05 & TEST-NFR-05: Complete RBAC Matrix & Strict Body Guard (B
         .send({ [field]: value });
       expect(closeRes.status).toBe(400);
       expect(closeRes.body.error.code).toBe('VALIDATION_ERROR');
+
+      const patchRes = await request(app)
+        .patch(`/api/v1/surveys/${draft.id}`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ title: 'Attempt', [field]: value });
+      expect(patchRes.status).toBe(400);
+      expect(patchRes.body.error.code).toBe('VALIDATION_ERROR');
+
+      const eligRes = await request(app)
+        .put(`/api/v1/surveys/${draft.id}/eligibility`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ eligibility: 'ALL', [field]: value });
+      expect(eligRes.status).toBe(400);
+      expect(eligRes.body.error.code).toBe('VALIDATION_ERROR');
     });
   });
 });

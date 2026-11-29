@@ -8,6 +8,7 @@ import { errorHandler } from './middleware/errorHandler';
 import { healthRouter } from './routes/health';
 import { authRouter } from './routes/auth';
 import { surveysRouter } from './routes/surveys';
+import { respondentsRouter } from './routes/respondents';
 import { availableSurveysRouter } from './routes/availableSurveys';
 import { responsesRouter } from './routes/responses';
 import { myResponsesRouter } from './routes/myResponses';
@@ -30,6 +31,16 @@ app.use(requestIdMiddleware);
 app.use(
   pinoHttp({
     logger,
+    serializers: {
+      req: (req) => ({
+        id: req.id,
+        method: req.method,
+        url: req.url,
+      }),
+      res: (res) => ({
+        statusCode: res.statusCode,
+      }),
+    },
     customProps: (req) => ({
       requestId: req.id,
     }),
@@ -59,8 +70,9 @@ app.get('/api/ready', async (_req, res) => {
 app.use('/api/v1/auth', authRouter);
 app.use('/api/auth', authRouter);
 
-// Owner survey routes (F-02)
+// Owner survey routes (F-02, F-05)
 app.use('/api/v1/surveys', surveysRouter);
+app.use('/api/v1/respondents', respondentsRouter);
 
 // Respondent Available Surveys routes (F-03, FR-08)
 app.use('/api/v1/available-surveys', availableSurveysRouter);

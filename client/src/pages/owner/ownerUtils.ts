@@ -2,11 +2,23 @@ import type { ApiErrorDetail } from '../../lib/apiClient';
 
 export type SurveyStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED';
 export type ResponseMode = 'IDENTIFIED' | 'ANONYMOUS';
-export type QuestionType = 'SINGLE_CHOICE' | 'RATING';
+export type QuestionType = 'SINGLE_CHOICE' | 'RATING' | 'MULTIPLE_CHOICE' | 'FREE_TEXT';
+
+export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
+  SINGLE_CHOICE: 'Single choice',
+  MULTIPLE_CHOICE: 'Multiple choice',
+  RATING: 'Rating 1–5',
+  FREE_TEXT: 'Free text',
+};
+
+export function isChoiceQuestionType(type: QuestionType): boolean {
+  return type === 'SINGLE_CHOICE' || type === 'MULTIPLE_CHOICE';
+}
 
 export interface SurveyListItem {
   id: string;
   title: string;
+  mode: ResponseMode;
   status: SurveyStatus;
   responseCount: number;
   maxResponses: number | null;
@@ -38,6 +50,7 @@ export interface SurveyDetail {
   mode: ResponseMode;
   status: SurveyStatus;
   eligibility: 'ALL' | 'SELECTED';
+  eligibleRespondentIds?: string[];
   maxResponses: number | null;
   createdAt: string;
   publishedAt: string | null;
@@ -45,6 +58,12 @@ export interface SurveyDetail {
   closedAt: string | null;
   responseCount: number;
   questions: SurveyQuestionDetail[];
+}
+
+export interface RespondentOption {
+  id: string;
+  displayName: string;
+  email: string;
 }
 
 export interface SummaryOptionItem {
@@ -59,7 +78,7 @@ export type SummaryQuestionItem =
       questionId: string;
       position: number;
       text: string;
-      type: 'SINGLE_CHOICE';
+      type: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE';
       answered: number;
       options: SummaryOptionItem[];
     }
@@ -71,21 +90,49 @@ export type SummaryQuestionItem =
       answered: number;
       mean: number | null;
       distribution: Record<'1' | '2' | '3' | '4' | '5', number>;
+    }
+  | {
+      questionId: string;
+      position: number;
+      text: string;
+      type: 'FREE_TEXT';
+      answered: number;
+      answers: string[];
     };
+
+export type SuppressionReason = 'SURVEY_OPEN' | 'BELOW_THRESHOLD' | null;
 
 export interface SurveySummaryData {
   surveyId: string;
   title: string;
   status: SurveyStatus;
+  mode: ResponseMode;
   totalResponses: number;
   maxResponses: number | null;
   suppressed: boolean;
-  suppressionReason: string | null;
+  suppressionReason: SuppressionReason;
   questions: SummaryQuestionItem[];
 }
 
 export const IDENTIFIED_MODE_NOTICE =
   'Identified — respondents are told that their answers are linked to their name.';
+
+export const ANONYMOUS_MODE_NOTICE =
+  'Anonymous — answers are stored without respondent identity; results unlock only after close and with at least 5 responses.';
+
+export const MODE_BADGE_STYLES: Record<
+  ResponseMode,
+  { label: string; className: string }
+> = {
+  IDENTIFIED: {
+    label: 'Identified',
+    className: 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+  },
+  ANONYMOUS: {
+    label: 'Anonymous',
+    className: 'bg-indigo-50 text-indigo-800 border border-indigo-200',
+  },
+};
 
 export function displaySurveyTitle(title: string): string {
   return title.trim().length > 0 ? title : 'Untitled survey';
@@ -112,6 +159,36 @@ export function formatBangkokDateTime(isoString: string | null | undefined): str
   const parts = BANGKOK_FORMATTER.formatToParts(date);
   const lookup = Object.fromEntries(parts.map((p) => [p.type, p.value]));
   return `${lookup.year}-${lookup.month}-${lookup.day} ${lookup.hour}:${lookup.minute}`;
+}
+
+export function isoToBangkokDateTimeLocal(isoString: string | null | undefined): string {
+  if (!isoString) {
+    return '';
+  }
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const parts = BANGKOK_FORMATTER.formatToParts(date);
+  const lookup = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return `${lookup.year}-${lookup.month}-${lookup.day}T${lookup.hour}:${lookup.minute}`;
+}
+
+export function bangkokDateTimeLocalToIso(localValue: string): string | null {
+  const trimmed = localValue.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const match = trimmed.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2}))?$/);
+  if (!match) {
+    return null;
+  }
+  const seconds = match[3] ?? '00';
+  const parsed = new Date(`${match[1]}T${match[2]}:${seconds}+07:00`);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed.toISOString();
 }
 
 export const STATUS_BADGE_STYLES: Record<

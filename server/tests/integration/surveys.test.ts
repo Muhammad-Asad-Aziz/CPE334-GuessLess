@@ -163,25 +163,49 @@ describe('F-02 Owner Survey Lifecycle Integration Tests', () => {
         );
       }
 
-      const anonRes = await request(app)
+      const invalidModeRes = await request(app)
         .post('/api/v1/surveys')
         .set('Authorization', `Bearer ${token}`)
-        .send({ title: 'Anon attempt', mode: 'ANONYMOUS' });
-      expect(anonRes.status).toBe(400);
-      expect(anonRes.body.error.code).toBe('VALIDATION_ERROR');
+        .send({ title: 'Invalid mode attempt', mode: 'INVALID_MODE' });
+      expect(invalidModeRes.status).toBe(400);
+      expect(invalidModeRes.body.error.code).toBe('VALIDATION_ERROR');
 
-      const multiChoiceRes = await request(app)
+      const invalidTypeRes = await request(app)
         .post('/api/v1/surveys')
         .set('Authorization', `Bearer ${token}`)
         .send({
-          title: 'Multi attempt',
-          questions: [{ type: 'MULTIPLE_CHOICE', text: 'Pick many' }],
+          title: 'Invalid type attempt',
+          questions: [{ type: 'INVALID_TYPE', text: 'Pick many' }],
         });
-      expect(multiChoiceRes.status).toBe(400);
-      expect(multiChoiceRes.body.error.code).toBe('VALIDATION_ERROR');
+      expect(invalidTypeRes.status).toBe(400);
+      expect(invalidTypeRes.body.error.code).toBe('VALIDATION_ERROR');
 
       const count = await prisma.survey.count();
       expect(count).toBe(0);
+    });
+
+    it('TEST-F07-01: creates and retrieves an ANONYMOUS draft survey (with and without maxResponses)', async () => {
+      const owner1 = await createUser({
+        email: 'owner1-anon-create@example.edu',
+        password: 'Password123!',
+        role: 'SURVEY_OWNER',
+      });
+      const token = await loginAs(owner1.email);
+
+      const res = await request(app)
+        .post('/api/v1/surveys')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          title: 'Anonymous Feedback Draft',
+          mode: 'ANONYMOUS',
+          maxResponses: 10,
+          questions: [{ type: 'RATING', text: 'Rate session', required: true }],
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.data.mode).toBe('ANONYMOUS');
+      expect(res.body.data.maxResponses).toBe(10);
+      expect(res.body.data.status).toBe('DRAFT');
     });
   });
 
@@ -884,6 +908,168 @@ describe('F-02 Owner Survey Lifecycle Integration Tests', () => {
         expect.objectContaining({ field: 'title' }),
         expect.objectContaining({ field: 'questions' }),
       ]);
+    });
+  });
+
+  describe('TEST-F06-01: Extended Question Types Create, Edit & Publish (AC-F06-01, FR-16, BR-04)', () => {
+    it('creates draft with MULTIPLE_CHOICE (1 option) + FREE_TEXT, rejects publish, updates to 3 options, and publishes', async () => {
+      const owner1 = await createUser({
+        email: 'owner1-f06-01@example.edu',
+        password: 'Password123!',
+        role: 'SURVEY_OWNER',
+      });
+      const token = await loginAs(owner1.email);
+
+      const createRes = await request(app)
+        .post('/api/v1/surveys')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          title: 'Course Extended Feedback',
+          mode: 'IDENTIFIED',
+          questions: [
+            {
+              type: 'MULTIPLE_CHOICE',
+              text: 'Which labs helped most?',
+              required: true,
+              options: [{ text: 'Lab 5' }],
+            },
+            {
+              type: 'FREE_TEXT',
+              text: 'Any additional comments?',
+              required: false,
+            },
+          ],
+        });
+
+      expect(createRes.status).toBe(201);
+      const surveyId = createRes.body.data.id as string;
+      expect(createRes.body.data.questions[0].type).toBe('MULTIPLE_CHOICE');
+      expect(createRes.body.data.questions[0].options).toHaveLength(1);
+      expect(createRes.body.data.questions[1].type).toBe('FREE_TEXT');
+      expect(createRes.body.data.questions[1].options).toEqual([]);
+
+      // Publish fails with 400 naming questions[0].options and keeps DRAFT
+      const failPub = await request(app)
+        .post(`/api/v1/surveys/${surveyId}/publish`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(failPub.status).toBe(400);
+      expect(failPub.body.error.code).toBe('VALIDATION_ERROR');
+      expect(failPub.body.error.details).toEqual([
+        {
+          field: 'questions[0].options',
+          issue: 'a choice question needs at least 2 options to publish',
+        },
+      ]);
+
+      const stillDraft = await prisma.survey.findUnique({ where: { id: surveyId } });
+      expect(stillDraft?.status).toBe('DRAFT');
+
+      // FREE_TEXT with options is rejected on PATCH and POST
+      const badFtPatch = await request(app)
+        .patch(`/api/v1/surveys/${surveyId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          questions: [{ type: 'FREE_TEXT', text: 'Bad', options: [{ text: 'Not allowed' }] }],
+        });
+      expect(badFtPatch.status).toBe(400);
+      expect(badFtPatch.body.error.code).toBe('VALIDATION_ERROR');
+      expect(badFtPatch.body.error.details).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field: 'questions.0.options' })])
+      );
+
+      // Update MULTIPLE_CHOICE to 3 options via PATCH and publish
+      const patchRes = await request(app)
+        .patch(`/api/v1/surveys/${surveyId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          questions: [
+            {
+              type: 'MULTIPLE_CHOICE',
+              text: 'Which labs helped most?',
+              required: true,
+              options: [{ text: 'Lab 5' }, { text: 'Lab 6' }, { text: 'Lab 7' }],
+            },
+            {
+              type: 'FREE_TEXT',
+              text: 'Any additional comments?',
+              required: false,
+            },
+          ],
+        });
+      expect(patchRes.status).toBe(200);
+      expect(patchRes.body.data.questions[0].options.map((o: any) => o.text)).toEqual([
+        'Lab 5',
+        'Lab 6',
+        'Lab 7',
+      ]);
+
+      const pubRes = await request(app)
+        .post(`/api/v1/surveys/${surveyId}/publish`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(pubRes.status).toBe(200);
+      expect(pubRes.body.data.status).toBe('PUBLISHED');
+
+      const dbSurvey = await prisma.survey.findUnique({
+        where: { id: surveyId },
+        include: {
+          questions: {
+            orderBy: { position: 'asc' },
+            include: { options: { orderBy: { position: 'asc' } } },
+          },
+        },
+      });
+      expect(dbSurvey?.status).toBe('PUBLISHED');
+      expect(dbSurvey?.questions[0].type).toBe('MULTIPLE_CHOICE');
+      expect(dbSurvey?.questions[0].options.map((o) => o.text)).toEqual([
+        'Lab 5',
+        'Lab 6',
+        'Lab 7',
+      ]);
+      expect(dbSurvey?.questions[1].type).toBe('FREE_TEXT');
+      expect(dbSurvey?.questions[1].options).toEqual([]);
+    });
+
+    it('rejects FREE_TEXT with options and MULTIPLE_CHOICE with 11 options on POST /api/v1/surveys', async () => {
+      const owner1 = await createUser({
+        email: 'owner1-f06-01-bad@example.edu',
+        password: 'Password123!',
+        role: 'SURVEY_OWNER',
+      });
+      const token = await loginAs(owner1.email);
+
+      const ftBad = await request(app)
+        .post('/api/v1/surveys')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          title: 'Bad Free Text',
+          questions: [{ type: 'FREE_TEXT', text: 'Comments', options: [{ text: 'Bad' }] }],
+        });
+      expect(ftBad.status).toBe(400);
+      expect(ftBad.body.error.code).toBe('VALIDATION_ERROR');
+      expect(ftBad.body.error.details).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field: 'questions.0.options' })])
+      );
+
+      const mc11Bad = await request(app)
+        .post('/api/v1/surveys')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          title: 'Too Many Options',
+          questions: [
+            {
+              type: 'MULTIPLE_CHOICE',
+              text: 'Too many',
+              options: Array.from({ length: 11 }, (_, idx) => ({ text: `Opt ${idx + 1}` })),
+            },
+          ],
+        });
+      expect(mc11Bad.status).toBe(400);
+      expect(mc11Bad.body.error.code).toBe('VALIDATION_ERROR');
+      expect(mc11Bad.body.error.details).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field: 'questions.0.options' })])
+      );
     });
   });
 });

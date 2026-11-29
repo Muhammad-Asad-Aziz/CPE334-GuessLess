@@ -5,6 +5,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { Spinner } from '../../components/Spinner';
 import { CheckCircle2, ClipboardList, ArrowRight } from 'lucide-react';
+import { formatBangkokDateTime } from '../owner/ownerUtils';
 
 export interface AvailableSurvey {
   id: string;
@@ -85,12 +86,23 @@ export const AvailableSurveysPage: React.FC = () => {
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
-                      Identified
-                    </span>
+                    {survey.mode === 'ANONYMOUS' ? (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-800 border border-indigo-200">
+                        Anonymous
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
+                        Identified
+                      </span>
+                    )}
                     {survey.maxResponses !== null && (
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
                         Limit: {survey.maxResponses} responses
+                      </span>
+                    )}
+                    {survey.closeAt !== null && (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700 border border-gray-200 tabular-nums">
+                        Closes: {formatBangkokDateTime(survey.closeAt)}
                       </span>
                     )}
                   </div>
@@ -118,7 +130,7 @@ export const AvailableSurveysPage: React.FC = () => {
                     to={`/my-responses/${survey.id}`}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-[#006B3C] hover:text-[#0B7A46] hover:underline"
                   >
-                    View my submission
+                    {survey.mode === 'ANONYMOUS' ? 'View participation' : 'View my submission'}
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 ) : (

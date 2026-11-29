@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Plus, BarChart3, Eye } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Plus, BarChart3, Eye, CheckCircle2 } from 'lucide-react';
 import { apiFetch, ApiClientError } from '../../lib/apiClient';
 import { Spinner } from '../../components/Spinner';
 import { EmptyState } from '../../components/EmptyState';
@@ -8,6 +8,7 @@ import { ErrorBanner } from '../../components/ErrorBanner';
 import {
   displaySurveyTitle,
   formatBangkokDateTime,
+  MODE_BADGE_STYLES,
   STATUS_BADGE_STYLES,
   type SurveyListItem,
 } from './ownerUtils';
@@ -20,6 +21,8 @@ interface PaginationMeta {
 
 export const MySurveysPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const flashMessage = (location.state as { flashMessage?: string } | null)?.flashMessage ?? null;
   const [surveys, setSurveys] = useState<SurveyListItem[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>({ page: 1, pageSize: 20, total: 0 });
   const [page, setPage] = useState(1);
@@ -97,6 +100,17 @@ export const MySurveysPage: React.FC = () => {
         </Link>
       </div>
 
+      {flashMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2 rounded-md bg-[#EAF6EF] border border-[#B7DFC7] px-4 py-3 text-sm font-medium text-[#006B3C]"
+        >
+          <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
+          <span>{flashMessage}</span>
+        </div>
+      )}
+
       {error && (
         <ErrorBanner
           message={error.message}
@@ -156,6 +170,7 @@ export const MySurveysPage: React.FC = () => {
               <tbody className="divide-y divide-gray-200">
                 {surveys.map((survey) => {
                   const badge = STATUS_BADGE_STYLES[survey.status];
+                  const modeBadge = MODE_BADGE_STYLES[survey.mode ?? 'IDENTIFIED'];
                   const titleText = displaySurveyTitle(survey.title);
                   return (
                     <tr key={survey.id} className="hover:bg-gray-50">
@@ -168,11 +183,18 @@ export const MySurveysPage: React.FC = () => {
                         </Link>
                       </th>
                       <td className="px-3 py-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${badge.className}`}
-                        >
-                          {badge.label}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${badge.className}`}
+                          >
+                            {badge.label}
+                          </span>
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${modeBadge.className}`}
+                          >
+                            {modeBadge.label}
+                          </span>
+                        </div>
                       </td>
                       <td className="px-3 py-3 text-right tabular-nums text-gray-800 whitespace-nowrap">
                         {survey.maxResponses !== null ? (
@@ -224,6 +246,7 @@ export const MySurveysPage: React.FC = () => {
           <ul role="list" className="space-y-3 md:hidden">
             {surveys.map((survey) => {
               const badge = STATUS_BADGE_STYLES[survey.status];
+              const modeBadge = MODE_BADGE_STYLES[survey.mode ?? 'IDENTIFIED'];
               const titleText = displaySurveyTitle(survey.title);
               return (
                 <li
@@ -239,11 +262,18 @@ export const MySurveysPage: React.FC = () => {
                         {titleText}
                       </Link>
                     </h2>
-                    <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium shrink-0 ${badge.className}`}
-                    >
-                      {badge.label}
-                    </span>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${badge.className}`}
+                      >
+                        {badge.label}
+                      </span>
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${modeBadge.className}`}
+                      >
+                        {modeBadge.label}
+                      </span>
+                    </div>
                   </div>
 
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-gray-600">
