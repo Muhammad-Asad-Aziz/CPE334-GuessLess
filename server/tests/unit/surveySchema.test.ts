@@ -403,4 +403,76 @@ describe('Survey Create / Save-Draft Schema (TEST-F02-01, AC-F02-01)', () => {
       }
     );
   });
+
+  describe('Survey closeAt Validation on createSurveySchema (TEST-F05-01, TEST-F05-04, FR-14)', () => {
+    it('accepts omitted closeAt and closeAt: null', () => {
+      const omitted = createSurveySchema.safeParse(validBaseRequest);
+      expect(omitted.success).toBe(true);
+
+      const nulled = createSurveySchema.safeParse({
+        ...validBaseRequest,
+        closeAt: null,
+      });
+      expect(nulled.success).toBe(true);
+      if (nulled.success) {
+        const parsed = nulled.data as Record<string, unknown>;
+        expect(parsed.closeAt).toBeNull();
+      }
+    });
+
+    it('accepts a strictly future ISO-8601 datetime in UTC or with +07:00 offset', () => {
+      const futureUtc = new Date(Date.now() + 3600_000).toISOString();
+      const utcRes = createSurveySchema.safeParse({
+        ...validBaseRequest,
+        closeAt: futureUtc,
+      });
+      expect(utcRes.success).toBe(true);
+      if (utcRes.success) {
+        const parsed = utcRes.data as Record<string, unknown>;
+        expect(parsed.closeAt).toBe(futureUtc);
+      }
+
+      const futureYear = new Date().getUTCFullYear() + 1;
+      const futureBangkok = `${futureYear}-12-10T23:59:59+07:00`;
+      const bkkRes = createSurveySchema.safeParse({
+        ...validBaseRequest,
+        closeAt: futureBangkok,
+      });
+      expect(bkkRes.success).toBe(true);
+    });
+
+    it('rejects a past ISO-8601 datetime on field closeAt', () => {
+      const pastUtc = new Date(Date.now() - 60_000).toISOString();
+      const res = createSurveySchema.safeParse({
+        ...validBaseRequest,
+        closeAt: pastUtc,
+      });
+      expect(res.success).toBe(false);
+      if (!res.success) {
+        expect(
+          res.error.issues.some(
+            (i) => i.path.join('.') === 'closeAt' && i.code !== 'unrecognized_keys'
+          )
+        ).toBe(true);
+      }
+    });
+
+    it.each(['not-a-date', '2026-12-31', 12345])(
+      'rejects invalid closeAt format %s on field closeAt',
+      (badValue) => {
+        const res = createSurveySchema.safeParse({
+          ...validBaseRequest,
+          closeAt: badValue,
+        });
+        expect(res.success).toBe(false);
+        if (!res.success) {
+          expect(
+            res.error.issues.some(
+              (i) => i.path.join('.') === 'closeAt' && i.code !== 'unrecognized_keys'
+            )
+          ).toBe(true);
+        }
+      }
+    );
+  });
 });

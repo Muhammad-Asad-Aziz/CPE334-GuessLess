@@ -186,4 +186,114 @@ describe('Survey Lifecycle Domain Rules', () => {
       ]);
     });
   });
+
+  describe('F-05 Scheduled Close publishChecks (TEST-F05-04 TDD, AC-F05-04, FR-14, BR-04)', () => {
+    const runPublishChecks = publishChecks as (
+      survey: {
+        title: string;
+        closeAt?: Date | null;
+        questions: ReadonlyArray<{
+          type: 'SINGLE_CHOICE' | 'RATING' | 'MULTIPLE_CHOICE' | 'FREE_TEXT';
+          position?: number;
+          options?: ReadonlyArray<unknown>;
+        }>;
+      },
+      now?: Date
+    ) => Array<{ field: string; issue: string }>;
+
+    const now = new Date('2026-12-01T10:00:00.000Z');
+
+    it('passes when closeAt is null, undefined, or strictly in the future', () => {
+      const baseQuestions = [{ type: 'RATING' as const, options: [] }];
+
+      expect(
+        runPublishChecks({ title: 'Future Survey', closeAt: null, questions: baseQuestions }, now)
+      ).toEqual([]);
+      expect(
+        runPublishChecks({ title: 'No CloseAt Survey', questions: baseQuestions }, now)
+      ).toEqual([]);
+      expect(
+        runPublishChecks(
+          {
+            title: 'Strictly Future Survey',
+            closeAt: new Date('2026-12-01T10:00:00.001Z'),
+            questions: baseQuestions,
+          },
+          now
+        )
+      ).toEqual([]);
+    });
+
+    it('fails naming closeAt when closeAt equals now', () => {
+      const failures = runPublishChecks(
+        {
+          title: 'Boundary Survey',
+          closeAt: new Date('2026-12-01T10:00:00.000Z'),
+          questions: [{ type: 'RATING', options: [] }],
+        },
+        now
+      );
+
+      expect(failures).toEqual([
+        expect.objectContaining({ field: 'closeAt' }),
+      ]);
+    });
+
+    it('fails naming closeAt when closeAt is in the past', () => {
+      const failures = runPublishChecks(
+        {
+          title: 'Past Close Survey',
+          closeAt: new Date('2026-12-01T09:59:59.999Z'),
+          questions: [{ type: 'RATING', options: [] }],
+        },
+        now
+      );
+
+      expect(failures).toEqual([
+        expect.objectContaining({ field: 'closeAt' }),
+      ]);
+    });
+
+    it('reports title, questions, and past closeAt failures together', () => {
+      const failures = runPublishChecks(
+        {
+          title: '',
+          closeAt: new Date('2026-11-30T10:00:00.000Z'),
+          questions: [],
+        },
+        now
+      );
+
+      expect(failures).toEqual([
+        { field: 'title', issue: 'must not be empty to publish' },
+        { field: 'questions', issue: 'at least 1 question is required to publish' },
+        expect.objectContaining({ field: 'closeAt' }),
+      ]);
+    });
+  });
+
+  describe('F-05 Post-Publish & Closed Edit Rules — checkSurveyChange (TEST-F05-02 TDD, AC-F05-02, BR-03, FR-14, FR-15)', () => {
+    const runCheckSurveyChange = checkSurveyChange as (
+      status: SurveyStatus,
+      change: string
+    ) => string;
+
+    it('allows CHANGE_MAX_RESPONSES, CHANGE_CLOSE_AT, and CHANGE_ELIGIBILITY when DRAFT', () => {
+      expect(runCheckSurveyChange('DRAFT', 'CHANGE_MAX_RESPONSES')).toBe('ALLOWED');
+      expect(runCheckSurveyChange('DRAFT', 'CHANGE_CLOSE_AT')).toBe('ALLOWED');
+      expect(runCheckSurveyChange('DRAFT', 'CHANGE_ELIGIBILITY')).toBe('ALLOWED');
+    });
+
+    it('locks maxResponses and allows closeAt and eligibility when PUBLISHED (open)', () => {
+      expect(runCheckSurveyChange('PUBLISHED', 'CHANGE_MAX_RESPONSES')).toBe('SURVEY_LOCKED');
+      expect(runCheckSurveyChange('PUBLISHED', 'CHANGE_CLOSE_AT')).toBe('ALLOWED');
+      expect(runCheckSurveyChange('PUBLISHED', 'CHANGE_ELIGIBILITY')).toBe('ALLOWED');
+    });
+
+    it('locks maxResponses and rejects closeAt and eligibility with INVALID_STATE_TRANSITION when CLOSED', () => {
+      expect(runCheckSurveyChange('CLOSED', 'CHANGE_MAX_RESPONSES')).toBe('SURVEY_LOCKED');
+      expect(runCheckSurveyChange('CLOSED', 'CHANGE_CLOSE_AT')).toBe('INVALID_STATE_TRANSITION');
+      expect(runCheckSurveyChange('CLOSED', 'CHANGE_ELIGIBILITY')).toBe('INVALID_STATE_TRANSITION');
+    });
+  });
 });
