@@ -135,6 +135,20 @@ export const PROTECTED_ROUTES: RouteSpec[] = [
     allowedRoles: ['SURVEY_OWNER'],
     description: 'List active respondents for eligibility picker',
   },
+  {
+    id: 19,
+    method: 'GET',
+    path: '/api/v1/users',
+    allowedRoles: ['ADMIN'],
+    description: 'List user accounts (Administrator)',
+  },
+  {
+    id: 20,
+    method: 'PATCH',
+    path: '/api/v1/users/:userId',
+    allowedRoles: ['ADMIN'],
+    description: 'Enable or disable a user account (Administrator)',
+  },
 ];
 
 export const PUBLIC_ROUTES = [

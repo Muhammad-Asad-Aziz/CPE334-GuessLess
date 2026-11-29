@@ -9,10 +9,11 @@ import { createUser, createSurveyWithQuestions, createResponse } from '../helper
 import { PROTECTED_ROUTES, PUBLIC_ROUTES, assertRoutesComplete } from '../helpers/routes';
 import { getConfig } from '../../src/config/index';
 
-describe('TEST-NFR-03: Token Authentication Sweep Across 18 Protected Endpoints (NFR-03, SDS 6)', () => {
+describe('TEST-NFR-03: Token Authentication Sweep Across 20 Protected Endpoints (NFR-03, SDS 6)', () => {
   const config = getConfig();
   let surveyId: string;
   let responseId: string;
+  let targetUserId: string;
   let revokedToken: string;
   let expiredToken: string;
   let wrongSecretToken: string;
@@ -32,6 +33,7 @@ describe('TEST-NFR-03: Token Authentication Sweep Across 18 Protected Endpoints 
       password: 'Password123!',
       role: 'RESPONDENT',
     });
+    targetUserId = resp1.id;
 
     // 2. Create survey and response fixtures for valid path IDs
     const survey = await createSurveyWithQuestions(owner.id, {
@@ -124,7 +126,7 @@ describe('TEST-NFR-03: Token Authentication Sweep Across 18 Protected Endpoints 
     });
   });
 
-  describe('Sweep of 18 Protected Endpoints across 5 Invalid Token States (90 requests)', () => {
+  describe('Sweep of 20 Protected Endpoints across 5 Invalid Token States (100 requests)', () => {
     const invalidTokenCases = [
       {
         name: 'missing Authorization header',
@@ -151,7 +153,8 @@ describe('TEST-NFR-03: Token Authentication Sweep Across 18 Protected Endpoints 
     function resolvePath(rawPath: string): string {
       return rawPath
         .replace(':id', surveyId)
-        .replace(':responseId', responseId);
+        .replace(':responseId', responseId)
+        .replace(':userId', targetUserId);
     }
 
     for (const route of PROTECTED_ROUTES) {
@@ -166,7 +169,13 @@ describe('TEST-NFR-03: Token Authentication Sweep Across 18 Protected Endpoints 
           }
 
           if (route.method === 'POST' || route.method === 'PATCH' || route.method === 'PUT') {
-            req.send(route.method === 'PUT' ? { eligibility: 'ALL' } : { answers: [] });
+            req.send(
+              route.method === 'PUT'
+                ? { eligibility: 'ALL' }
+                : route.path === '/api/v1/users/:userId'
+                  ? { isActive: false }
+                  : { answers: [] }
+            );
           }
 
           const res = await req;

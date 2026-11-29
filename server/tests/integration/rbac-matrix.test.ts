@@ -13,6 +13,7 @@ import { Role } from '@prisma/client';
 
 describe('TEST-F01-05 & TEST-NFR-05: Complete RBAC Matrix & Strict Body Guard (BR-08, NFR-05)', () => {
   let ownerId: string;
+  let respId: string;
   let ownerToken: string;
   let respToken: string;
   let adminToken: string;
@@ -34,6 +35,7 @@ describe('TEST-F01-05 & TEST-NFR-05: Complete RBAC Matrix & Strict Body Guard (B
       password: 'Password123!',
       role: 'RESPONDENT',
     });
+    respId = resp.id;
     const admin = await createUser({
       email: 'admin-matrix@example.edu',
       password: 'Password123!',
@@ -144,7 +146,7 @@ describe('TEST-F01-05 & TEST-NFR-05: Complete RBAC Matrix & Strict Body Guard (B
     });
   });
 
-  describe('Complete Table-Driven RBAC Matrix Across All 18 Protected Routes (TEST-NFR-05)', () => {
+  describe('Complete Table-Driven RBAC Matrix Across All 20 Protected Routes (TEST-NFR-05)', () => {
     const ALL_ROLES: Role[] = ['RESPONDENT', 'SURVEY_OWNER', 'ADMIN'];
 
     const tokenByRole: Record<Role, () => string> = {
@@ -156,7 +158,8 @@ describe('TEST-F01-05 & TEST-NFR-05: Complete RBAC Matrix & Strict Body Guard (B
     function resolvePath(rawPath: string): string {
       return rawPath
         .replace(':id', surveyId)
-        .replace(':responseId', responseId);
+        .replace(':responseId', responseId)
+        .replace(':userId', respId);
     }
 
     async function getDbSnapshot() {
@@ -185,7 +188,9 @@ describe('TEST-F01-05 & TEST-NFR-05: Complete RBAC Matrix & Strict Body Guard (B
             req.send(
               route.method === 'PUT'
                 ? { eligibility: 'ALL' }
-                : { answers: [], title: 'Unauthorized survey' }
+                : route.path === '/api/v1/users/:userId'
+                  ? { isActive: false }
+                  : { answers: [], title: 'Unauthorized survey' }
             );
           }
 
@@ -279,6 +284,25 @@ describe('TEST-F01-05 & TEST-NFR-05: Complete RBAC Matrix & Strict Body Guard (B
         .send({ eligibility: 'ALL', [field]: value });
       expect(eligRes.status).toBe(400);
       expect(eligRes.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it.each([
+      ['role', 'ADMIN'],
+      ['ownerId', '11111111-1111-1111-1111-111111111111'],
+      ['userId', '22222222-2222-2222-2222-222222222222'],
+      ['status', 'PUBLISHED'],
+      ['submittedAt', '2026-11-14T10:00:00.000Z'],
+    ])('rejects server-owned field "%s" on PATCH /api/v1/users/:userId with 400 VALIDATION_ERROR', async (field, value) => {
+      const patchUserRes = await request(app)
+        .patch(`/api/v1/users/${respId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ isActive: false, [field]: value });
+
+      expect(patchUserRes.status).toBe(400);
+      expect(patchUserRes.body.error.code).toBe('VALIDATION_ERROR');
+      expect(patchUserRes.body.error.details).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field })])
+      );
     });
   });
 });
