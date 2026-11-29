@@ -46,23 +46,9 @@ export const questionInputSchema = z.discriminatedUnion('type', [
 ]);
 
 const surveyModeSchema = z
-  .string()
-  .superRefine((val, ctx) => {
-    if (val === 'ANONYMOUS') {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'is not available yet',
-      });
-      return;
-    }
-    if (val !== 'IDENTIFIED') {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'must be IDENTIFIED',
-      });
-    }
+  .enum(['IDENTIFIED', 'ANONYMOUS'], {
+    errorMap: () => ({ message: 'must be IDENTIFIED or ANONYMOUS' }),
   })
-  .transform(() => 'IDENTIFIED' as const)
   .default('IDENTIFIED');
 
 export const createSurveySchema = z

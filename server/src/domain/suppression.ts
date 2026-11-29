@@ -22,9 +22,35 @@ export interface SuppressedSummaryResult<TQuestion> {
  * Pure domain function with zero database, Express, HTTP, or config imports.
  */
 export function applyAnonymousSuppression<TQuestion>(
-  _input: SuppressionInput,
+  input: SuppressionInput,
   questions: readonly TQuestion[] = []
 ): SuppressedSummaryResult<TQuestion> {
+  if (input.mode !== 'ANONYMOUS') {
+    return {
+      suppressed: false,
+      suppressionReason: null,
+      questions: [...questions],
+    };
+  }
+
+  // BR-14 precedes BR-11: anonymous results are never released while open.
+  if (input.effectiveStatus !== 'CLOSED') {
+    return {
+      suppressed: true,
+      suppressionReason: 'SURVEY_OPEN',
+      questions: [],
+    };
+  }
+
+  // BR-11: small groups (< ANON_MIN_RESPONSES) are suppressed after close.
+  if (input.totalResponses < input.minResponses) {
+    return {
+      suppressed: true,
+      suppressionReason: 'BELOW_THRESHOLD',
+      questions: [],
+    };
+  }
+
   return {
     suppressed: false,
     suppressionReason: null,
