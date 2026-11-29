@@ -186,4 +186,96 @@ describe('Survey Lifecycle Domain Rules', () => {
       ]);
     });
   });
+
+  describe('F-05 Scheduled Close publishChecks (TEST-F05-04 TDD, AC-F05-04, FR-14, BR-04)', () => {
+    const now = new Date('2026-12-01T10:00:00.000Z');
+
+    it('passes when closeAt is null, undefined, or strictly in the future', () => {
+      const baseQuestions = [{ type: 'RATING' as const, options: [] }];
+
+      expect(
+        publishChecks({ title: 'Future Survey', closeAt: null, questions: baseQuestions }, now)
+      ).toEqual([]);
+      expect(
+        publishChecks({ title: 'No CloseAt Survey', questions: baseQuestions }, now)
+      ).toEqual([]);
+      expect(
+        publishChecks(
+          {
+            title: 'Strictly Future Survey',
+            closeAt: new Date('2026-12-01T10:00:00.001Z'),
+            questions: baseQuestions,
+          },
+          now
+        )
+      ).toEqual([]);
+    });
+
+    it('fails naming closeAt when closeAt equals now', () => {
+      const failures = publishChecks(
+        {
+          title: 'Boundary Survey',
+          closeAt: new Date('2026-12-01T10:00:00.000Z'),
+          questions: [{ type: 'RATING', options: [] }],
+        },
+        now
+      );
+
+      expect(failures).toEqual([
+        expect.objectContaining({ field: 'closeAt' }),
+      ]);
+    });
+
+    it('fails naming closeAt when closeAt is in the past', () => {
+      const failures = publishChecks(
+        {
+          title: 'Past Close Survey',
+          closeAt: new Date('2026-12-01T09:59:59.999Z'),
+          questions: [{ type: 'RATING', options: [] }],
+        },
+        now
+      );
+
+      expect(failures).toEqual([
+        expect.objectContaining({ field: 'closeAt' }),
+      ]);
+    });
+
+    it('reports title, questions, and past closeAt failures together', () => {
+      const failures = publishChecks(
+        {
+          title: '',
+          closeAt: new Date('2026-11-30T10:00:00.000Z'),
+          questions: [],
+        },
+        now
+      );
+
+      expect(failures).toEqual([
+        { field: 'title', issue: 'must not be empty to publish' },
+        { field: 'questions', issue: 'at least 1 question is required to publish' },
+        expect.objectContaining({ field: 'closeAt' }),
+      ]);
+    });
+  });
+
+  describe('F-05 Post-Publish & Closed Edit Rules — checkSurveyChange (TEST-F05-02 TDD, AC-F05-02, BR-03, FR-14, FR-15)', () => {
+    it('allows CHANGE_MAX_RESPONSES, CHANGE_CLOSE_AT, and CHANGE_ELIGIBILITY when DRAFT', () => {
+      expect(checkSurveyChange('DRAFT', 'CHANGE_MAX_RESPONSES')).toBe('ALLOWED');
+      expect(checkSurveyChange('DRAFT', 'CHANGE_CLOSE_AT')).toBe('ALLOWED');
+      expect(checkSurveyChange('DRAFT', 'CHANGE_ELIGIBILITY')).toBe('ALLOWED');
+    });
+
+    it('locks maxResponses and allows closeAt and eligibility when PUBLISHED (open)', () => {
+      expect(checkSurveyChange('PUBLISHED', 'CHANGE_MAX_RESPONSES')).toBe('SURVEY_LOCKED');
+      expect(checkSurveyChange('PUBLISHED', 'CHANGE_CLOSE_AT')).toBe('ALLOWED');
+      expect(checkSurveyChange('PUBLISHED', 'CHANGE_ELIGIBILITY')).toBe('ALLOWED');
+    });
+
+    it('locks maxResponses and rejects closeAt and eligibility with INVALID_STATE_TRANSITION when CLOSED', () => {
+      expect(checkSurveyChange('CLOSED', 'CHANGE_MAX_RESPONSES')).toBe('SURVEY_LOCKED');
+      expect(checkSurveyChange('CLOSED', 'CHANGE_CLOSE_AT')).toBe('INVALID_STATE_TRANSITION');
+      expect(checkSurveyChange('CLOSED', 'CHANGE_ELIGIBILITY')).toBe('INVALID_STATE_TRANSITION');
+    });
+  });
 });

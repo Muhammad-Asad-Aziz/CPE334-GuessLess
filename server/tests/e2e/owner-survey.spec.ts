@@ -91,7 +91,8 @@ test.describe('F-02 Owner Survey Lifecycle E2E', () => {
       await expect(page.locator('h1')).toContainText(uniqueTitle);
       await expect(page.locator('body')).toContainText('1. Was the lab clear?');
       await expect(page.locator('body')).toContainText('2. Rate the lab');
-      await expect(page.locator('body')).toContainText('Editing drafts arrives in Sprint 2.');
+      await expect(page.getByRole('link', { name: 'Edit survey' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Delete draft' })).toBeVisible();
       await assertNoHorizontalOverflow(page);
 
       // Incomplete draft: empty title, 0 questions -> "Untitled survey" + publish fails with both checks

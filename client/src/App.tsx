@@ -7,6 +7,8 @@ import { AdminHomePage } from './pages/AdminHomePage';
 import { MySurveysPage } from './pages/owner/MySurveysPage';
 import { NewSurveyPage } from './pages/owner/NewSurveyPage';
 import { SurveyDetailPage } from './pages/owner/SurveyDetailPage';
+import { EditSurveyPage } from './pages/owner/EditSurveyPage';
+import { EligibilityPage } from './pages/owner/EligibilityPage';
 import { SummaryPage } from './pages/owner/SummaryPage';
 import { AvailableSurveysPage } from './pages/respondent/AvailableSurveysPage';
 import { TakeSurveyPage } from './pages/respondent/TakeSurveyPage';
@@ -159,6 +161,22 @@ export function App() {
             element={
               <ProtectedRoute>
                 <SurveyDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-surveys/:surveyId/edit"
+            element={
+              <ProtectedRoute>
+                <EditSurveyPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-surveys/:surveyId/eligibility"
+            element={
+              <ProtectedRoute>
+                <EligibilityPage />
               </ProtectedRoute>
             }
           />

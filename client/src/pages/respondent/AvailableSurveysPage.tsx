@@ -5,6 +5,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { Spinner } from '../../components/Spinner';
 import { CheckCircle2, ClipboardList, ArrowRight } from 'lucide-react';
+import { formatBangkokDateTime } from '../owner/ownerUtils';
 
 export interface AvailableSurvey {
   id: string;
@@ -97,6 +98,11 @@ export const AvailableSurveysPage: React.FC = () => {
                     {survey.maxResponses !== null && (
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
                         Limit: {survey.maxResponses} responses
+                      </span>
+                    )}
+                    {survey.closeAt !== null && (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700 border border-gray-200 tabular-nums">
+                        Closes: {formatBangkokDateTime(survey.closeAt)}
                       </span>
                     )}
                   </div>

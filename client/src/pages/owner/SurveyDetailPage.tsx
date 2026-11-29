@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
-import { BarChart3, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { BarChart3, CheckCircle2, AlertTriangle, Pencil, Trash2, Users } from 'lucide-react';
 import { apiFetch, ApiClientError } from '../../lib/apiClient';
 import { Spinner } from '../../components/Spinner';
 import { EmptyState } from '../../components/EmptyState';
@@ -23,10 +23,13 @@ interface DetailLocationState {
 export const SurveyDetailPage: React.FC = () => {
   const { surveyId } = useParams<{ surveyId: string }>();
   const location = useLocation();
+  const navigate = useNavigate();
   const initialFlash = (location.state as DetailLocationState | null)?.flashMessage ?? null;
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const dialogTitleId = useId();
+  const deleteDialogRef = useRef<HTMLDialogElement>(null);
+  const deleteDialogTitleId = useId();
 
   const [survey, setSurvey] = useState<SurveyDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,6 +44,7 @@ export const SurveyDetailPage: React.FC = () => {
   const [genericActionError, setGenericActionError] = useState<string | null>(null);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     if (!surveyId) return;
@@ -119,8 +123,8 @@ export const SurveyDetailPage: React.FC = () => {
       const res = await apiFetch<SurveyDetail>(`/surveys/${survey.id}/close`, {
         method: 'POST',
       });
-      setSurvey(res.data);
       dialogRef.current?.close('confirmed');
+      setSurvey(res.data);
       setFlashMessage('Survey closed.');
     } catch (err) {
       dialogRef.current?.close('error');
@@ -131,6 +135,42 @@ export const SurveyDetailPage: React.FC = () => {
       }
     } finally {
       setIsClosing(false);
+    }
+  };
+
+  const openDeleteModal = () => {
+    setActionError(null);
+    setGenericActionError(null);
+    deleteDialogRef.current?.showModal();
+  };
+
+  const cancelDeleteModal = () => {
+    deleteDialogRef.current?.close('cancel');
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!survey || isDeleting) return;
+    setIsDeleting(true);
+    setActionError(null);
+    setGenericActionError(null);
+
+    try {
+      await apiFetch<null>(`/surveys/${survey.id}`, {
+        method: 'DELETE',
+      });
+      deleteDialogRef.current?.close('confirmed');
+      navigate('/my-surveys', {
+        state: { flashMessage: 'Draft deleted.' },
+      });
+    } catch (err) {
+      deleteDialogRef.current?.close('error');
+      if (err instanceof ApiClientError) {
+        setActionError(err);
+      } else {
+        setGenericActionError('Could not delete draft. Please try again.');
+      }
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -279,25 +319,64 @@ export const SurveyDetailPage: React.FC = () => {
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {survey.status === 'DRAFT' && (
-              <button
-                type="button"
-                onClick={handlePublish}
-                disabled={isPublishing}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-md bg-[#006B3C] hover:bg-[#0B7A46] text-white text-sm font-medium shadow-sm disabled:opacity-60 transition-colors"
-              >
-                {isPublishing ? (
-                  <>
-                    <Spinner size="sm" label="Publishing survey..." />
-                    Publishing...
-                  </>
-                ) : (
-                  'Publish'
-                )}
-              </button>
+              <>
+                <Link
+                  to={`/my-surveys/${survey.id}/edit`}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-md border border-[#006B3C] text-[#006B3C] hover:bg-[#EAF6EF] text-sm font-medium transition-colors"
+                >
+                  <Pencil className="w-4 h-4" aria-hidden="true" />
+                  Edit survey
+                </Link>
+                <Link
+                  to={`/my-surveys/${survey.id}/eligibility`}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 text-sm font-medium transition-colors"
+                >
+                  <Users className="w-4 h-4" aria-hidden="true" />
+                  Manage eligibility
+                </Link>
+                <button
+                  type="button"
+                  onClick={handlePublish}
+                  disabled={isPublishing}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-md bg-[#006B3C] hover:bg-[#0B7A46] text-white text-sm font-medium shadow-sm disabled:opacity-60 transition-colors"
+                >
+                  {isPublishing ? (
+                    <>
+                      <Spinner size="sm" label="Publishing survey..." />
+                      Publishing...
+                    </>
+                  ) : (
+                    'Publish'
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={openDeleteModal}
+                  disabled={isDeleting}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-md border border-red-300 text-red-700 hover:bg-red-50 text-sm font-medium disabled:opacity-60 transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  Delete draft
+                </button>
+              </>
             )}
 
             {survey.status === 'PUBLISHED' && (
               <>
+                <Link
+                  to={`/my-surveys/${survey.id}/edit`}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 text-sm font-medium transition-colors"
+                >
+                  <Pencil className="w-4 h-4" aria-hidden="true" />
+                  Edit details / close date
+                </Link>
+                <Link
+                  to={`/my-surveys/${survey.id}/eligibility`}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 text-sm font-medium transition-colors"
+                >
+                  <Users className="w-4 h-4" aria-hidden="true" />
+                  Manage eligibility
+                </Link>
                 <Link
                   to={`/my-surveys/${survey.id}/summary`}
                   className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-md border border-[#006B3C] text-[#006B3C] hover:bg-[#EAF6EF] text-sm font-medium transition-colors"
@@ -317,24 +396,27 @@ export const SurveyDetailPage: React.FC = () => {
             )}
 
             {survey.status === 'CLOSED' && (
-              <Link
-                to={`/my-surveys/${survey.id}/summary`}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-md bg-[#006B3C] hover:bg-[#0B7A46] text-white text-sm font-medium shadow-sm transition-colors"
-              >
-                <BarChart3 className="w-4 h-4" aria-hidden="true" />
-                View summary
-              </Link>
+              <>
+                <Link
+                  to={`/my-surveys/${survey.id}/edit`}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 text-sm font-medium transition-colors"
+                >
+                  <Pencil className="w-4 h-4" aria-hidden="true" />
+                  Edit title &amp; description
+                </Link>
+                <Link
+                  to={`/my-surveys/${survey.id}/summary`}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-md bg-[#006B3C] hover:bg-[#0B7A46] text-white text-sm font-medium shadow-sm transition-colors"
+                >
+                  <BarChart3 className="w-4 h-4" aria-hidden="true" />
+                  View summary
+                </Link>
+              </>
             )}
           </div>
         </div>
 
-        {survey.status === 'DRAFT' && (
-          <p className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded px-3 py-2">
-            Editing drafts arrives in Sprint 2.
-          </p>
-        )}
-
-        <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-gray-200 text-sm">
+        <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 border-t border-gray-200 text-sm">
           <div>
             <dt className="text-xs font-medium text-gray-500">Response mode</dt>
             <dd className="mt-1 text-gray-900">
@@ -355,6 +437,14 @@ export const SurveyDetailPage: React.FC = () => {
             </dd>
           </div>
           <div>
+            <dt className="text-xs font-medium text-gray-500">Eligibility</dt>
+            <dd className="mt-1 text-gray-900">
+              {survey.eligibility === 'SELECTED'
+                ? `Selected respondents (${survey.eligibleRespondentIds?.length ?? 0})`
+                : 'All respondents'}
+            </dd>
+          </div>
+          <div>
             <dt className="text-xs font-medium text-gray-500">Created (Asia/Bangkok)</dt>
             <dd className="mt-1 text-gray-900 tabular-nums">
               {formatBangkokDateTime(survey.createdAt)}
@@ -362,12 +452,18 @@ export const SurveyDetailPage: React.FC = () => {
           </div>
           <div>
             <dt className="text-xs font-medium text-gray-500">
-              {survey.closedAt ? 'Closed (Asia/Bangkok)' : 'Published (Asia/Bangkok)'}
+              {survey.status === 'CLOSED' ? 'Closed (Asia/Bangkok)' : 'Published (Asia/Bangkok)'}
             </dt>
             <dd className="mt-1 text-gray-900 tabular-nums">
-              {survey.closedAt
-                ? formatBangkokDateTime(survey.closedAt)
+              {survey.status === 'CLOSED'
+                ? formatBangkokDateTime(survey.closedAt ?? survey.closeAt)
                 : formatBangkokDateTime(survey.publishedAt)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-gray-500">Scheduled close (Asia/Bangkok)</dt>
+            <dd className="mt-1 text-gray-900 tabular-nums">
+              {survey.closeAt ? formatBangkokDateTime(survey.closeAt) : 'No scheduled close'}
             </dd>
           </div>
         </dl>
@@ -424,51 +520,101 @@ export const SurveyDetailPage: React.FC = () => {
         )}
       </section>
 
-      <dialog
-        ref={dialogRef}
-        aria-labelledby={dialogTitleId}
-        onCancel={(e) => {
-          if (isClosing) {
-            e.preventDefault();
-          }
-        }}
-        className="owner-modal-dialog rounded-lg border border-gray-200 bg-white p-0 shadow-xl max-w-md w-[calc(100%-2rem)]"
-      >
-        <div className="p-6 space-y-4">
-          <h2 id={dialogTitleId} className="text-lg font-bold text-gray-900">
-            Close survey?
-          </h2>
-          <p className="text-sm text-gray-700">
-            Closing is final. No new responses will be accepted.
-          </p>
-          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
-            <button
-              type="button"
-              autoFocus
-              onClick={cancelCloseModal}
-              disabled={isClosing}
-              className="px-4 py-2 min-h-[44px] rounded-md border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirmClose}
-              disabled={isClosing}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] rounded-md bg-red-600 hover:bg-red-700 text-white text-sm font-medium disabled:opacity-60"
-            >
-              {isClosing ? (
-                <>
-                  <Spinner size="sm" label="Closing survey..." />
-                  Closing...
-                </>
-              ) : (
-                'Close survey'
-              )}
-            </button>
+      {survey.status === 'PUBLISHED' && (
+        <dialog
+          ref={dialogRef}
+          aria-labelledby={dialogTitleId}
+          onCancel={(e) => {
+            if (isClosing) {
+              e.preventDefault();
+            }
+          }}
+          className="owner-modal-dialog rounded-lg border border-gray-200 bg-white p-0 shadow-xl max-w-md w-[calc(100%-2rem)]"
+        >
+          <div className="p-6 space-y-4">
+            <h2 id={dialogTitleId} className="text-lg font-bold text-gray-900">
+              Close survey?
+            </h2>
+            <p className="text-sm text-gray-700">
+              Closing is final. No new responses will be accepted.
+            </p>
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+              <button
+                type="button"
+                autoFocus
+                onClick={cancelCloseModal}
+                disabled={isClosing}
+                className="px-4 py-2 min-h-[44px] rounded-md border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmClose}
+                disabled={isClosing}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] rounded-md bg-red-600 hover:bg-red-700 text-white text-sm font-medium disabled:opacity-60"
+              >
+                {isClosing ? (
+                  <>
+                    <Spinner size="sm" label="Closing survey..." />
+                    Closing...
+                  </>
+                ) : (
+                  'Close survey'
+                )}
+              </button>
+            </div>
           </div>
-        </div>
-      </dialog>
+        </dialog>
+      )}
+
+      {survey.status === 'DRAFT' && (
+        <dialog
+          ref={deleteDialogRef}
+          aria-labelledby={deleteDialogTitleId}
+          onCancel={(e) => {
+            if (isDeleting) {
+              e.preventDefault();
+            }
+          }}
+          className="owner-modal-dialog rounded-lg border border-gray-200 bg-white p-0 shadow-xl max-w-md w-[calc(100%-2rem)]"
+        >
+          <div className="p-6 space-y-4">
+            <h2 id={deleteDialogTitleId} className="text-lg font-bold text-gray-900">
+              Delete draft?
+            </h2>
+            <p className="text-sm text-gray-700">
+              Delete this draft permanently? This cannot be undone.
+            </p>
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+              <button
+                type="button"
+                autoFocus
+                onClick={cancelDeleteModal}
+                disabled={isDeleting}
+                className="px-4 py-2 min-h-[44px] rounded-md border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={isDeleting}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] rounded-md bg-red-600 hover:bg-red-700 text-white text-sm font-medium disabled:opacity-60"
+              >
+                {isDeleting ? (
+                  <>
+                    <Spinner size="sm" label="Deleting draft..." />
+                    Deleting...
+                  </>
+                ) : (
+                  'Delete draft'
+                )}
+              </button>
+            </div>
+          </div>
+        </dialog>
+      )}
     </div>
   );
 };

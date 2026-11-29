@@ -5,8 +5,10 @@ import { validate } from '../middleware/validate';
 import { NotFoundError } from '../errors';
 import {
   createSurveySchema,
+  eligibilitySchema,
   emptyBodySchema,
   listSurveysQuerySchema,
+  updateSurveySchema,
   uuidParamSchema,
   type ListSurveysQuery,
 } from '../schemas/surveySchema';
@@ -116,6 +118,57 @@ surveysRouter.post(
     try {
       const survey = await SurveyService.close(req.user!.id, req.params.id);
       return res.status(200).json({ data: survey });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// PATCH /api/v1/surveys/:id
+surveysRouter.patch(
+  '/:id',
+  authenticate,
+  requireRole('SURVEY_OWNER'),
+  validateSurveyIdParam,
+  validate(updateSurveySchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const survey = await SurveyService.update(req.user!.id, req.params.id, req.body);
+      return res.status(200).json({ data: survey });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// DELETE /api/v1/surveys/:id
+surveysRouter.delete(
+  '/:id',
+  authenticate,
+  requireRole('SURVEY_OWNER'),
+  validateSurveyIdParam,
+  validate(emptyBodySchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await SurveyService.deleteDraft(req.user!.id, req.params.id);
+      return res.status(204).send();
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// PUT /api/v1/surveys/:id/eligibility
+surveysRouter.put(
+  '/:id/eligibility',
+  authenticate,
+  requireRole('SURVEY_OWNER'),
+  validateSurveyIdParam,
+  validate(eligibilitySchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await SurveyService.updateEligibility(req.user!.id, req.params.id, req.body);
+      return res.status(200).json({ data: result });
     } catch (err) {
       next(err);
     }

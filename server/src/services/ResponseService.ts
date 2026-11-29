@@ -18,15 +18,25 @@ export interface PaginationParams {
 export class ResponseService {
   /**
    * FR-08: Browse available surveys for respondent.
-   * Returns stored status PUBLISHED, closeAt null or > now, eligibility ALL,
+   * Returns stored status PUBLISHED, closeAt null or > now, and caller eligible (ALL or in SurveyEligibility),
    * ordered newest published first, paginated, with alreadyResponded flag.
    */
   async browseAvailable(respondentId: string, { page = 1, pageSize = 20 }: PaginationParams = {}) {
     const now = new Date();
     const where = {
       status: 'PUBLISHED' as const,
-      eligibility: 'ALL' as const,
-      OR: [{ closeAt: null }, { closeAt: { gt: now } }],
+      AND: [
+        { OR: [{ closeAt: null }, { closeAt: { gt: now } }] },
+        {
+          OR: [
+            { eligibility: 'ALL' as const },
+            {
+              eligibility: 'SELECTED' as const,
+              eligibleUsers: { some: { respondentId } },
+            },
+          ],
+        },
+      ],
     };
 
     const [total, surveys] = await Promise.all([
@@ -93,10 +103,18 @@ export class ResponseService {
             },
           },
         },
+        eligibleUsers: {
+          where: { respondentId },
+          select: { respondentId: true },
+        },
       },
     });
 
     if (!survey || survey.status === 'DRAFT') {
+      throw new NotFoundError('Survey not found.');
+    }
+
+    if (survey.eligibility === 'SELECTED' && survey.eligibleUsers.length === 0) {
       throw new NotFoundError('Survey not found.');
     }
 
@@ -121,6 +139,7 @@ export class ResponseService {
         description: survey.description,
         mode: survey.mode,
         maxResponses: survey.maxResponses,
+        closeAt: survey.closeAt,
         alreadyResponded: Boolean(participation),
         questions: survey.questions.map((q) => ({
           id: q.id,
@@ -155,7 +174,7 @@ export class ResponseService {
       // 0. Acquire row lock on target Survey to serialize concurrent final-slot submissions (CHG-14, NFR-06)
       await tx.$queryRaw`SELECT id FROM "Survey" WHERE id = ${surveyId}::uuid FOR UPDATE`;
 
-      // 1. Read survey with questions and options
+      // 1. Read survey with questions, options, and caller eligibility
       const survey = await tx.survey.findUnique({
         where: { id: surveyId },
         include: {
@@ -167,10 +186,18 @@ export class ResponseService {
               },
             },
           },
+          eligibleUsers: {
+            where: { respondentId },
+            select: { respondentId: true },
+          },
         },
       });
 
       if (!survey || survey.status === 'DRAFT') {
+        throw new NotFoundError('Survey not found.');
+      }
+
+      if (survey.eligibility === 'SELECTED' && survey.eligibleUsers.length === 0) {
         throw new NotFoundError('Survey not found.');
       }
 
