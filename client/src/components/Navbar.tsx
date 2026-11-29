@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { LogOut, ClipboardList, CheckCircle, BarChart3, PlusCircle, Menu, X } from 'lucide-react';
+import { LogOut, ClipboardList, CheckCircle, BarChart3, PlusCircle, Users, Menu, X } from 'lucide-react';
 import { apiFetch, authStorage } from '../lib/apiClient';
 
 export interface UserInfo {
@@ -45,7 +45,15 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
           {/* Logo & Brand */}
           <div className="flex items-center space-x-6">
             <Link
-              to={user?.role === 'SURVEY_OWNER' ? '/my-surveys' : user?.role === 'RESPONDENT' ? '/available' : '/'}
+              to={
+                user?.role === 'SURVEY_OWNER'
+                  ? '/my-surveys'
+                  : user?.role === 'RESPONDENT'
+                    ? '/available'
+                    : user?.role === 'ADMIN'
+                      ? '/admin/users'
+                      : '/'
+              }
               className="flex items-center space-x-2 text-[#006B3C] font-bold text-xl tracking-tight"
             >
               <span className="w-8 h-8 rounded-lg bg-[#006B3C] text-white flex items-center justify-center font-black">
@@ -94,9 +102,13 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
                   </>
                 )}
                 {user.role === 'ADMIN' && (
-                  <span className="text-xs text-gray-400 self-center px-2 py-1 bg-gray-50 rounded">
-                    Admin Portal
-                  </span>
+                  <Link
+                    to="/admin/users"
+                    className="text-gray-600 hover:text-[#006B3C] px-3 py-2 text-sm font-medium rounded-md flex items-center gap-1.5 transition-colors"
+                  >
+                    <Users className="w-4 h-4" />
+                    User Accounts
+                  </Link>
                 )}
               </nav>
             )}
@@ -188,6 +200,16 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
                 Create Survey
               </Link>
             </>
+          )}
+          {user.role === 'ADMIN' && (
+            <Link
+              to="/admin/users"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block text-gray-700 hover:text-[#006B3C] hover:bg-gray-50 px-3 py-2 rounded-md text-base font-medium flex items-center gap-2"
+            >
+              <Users className="w-5 h-5" />
+              User Accounts
+            </Link>
           )}
           <div className="pt-2 border-t border-gray-100">
             <button
