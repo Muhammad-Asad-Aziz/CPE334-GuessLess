@@ -7,6 +7,7 @@ export type QuestionType = 'SINGLE_CHOICE' | 'RATING';
 export interface SurveyListItem {
   id: string;
   title: string;
+  mode: ResponseMode;
   status: SurveyStatus;
   responseCount: number;
   maxResponses: number | null;
@@ -73,19 +74,39 @@ export type SummaryQuestionItem =
       distribution: Record<'1' | '2' | '3' | '4' | '5', number>;
     };
 
+export type SuppressionReason = 'SURVEY_OPEN' | 'BELOW_THRESHOLD' | null;
+
 export interface SurveySummaryData {
   surveyId: string;
   title: string;
   status: SurveyStatus;
+  mode: ResponseMode;
   totalResponses: number;
   maxResponses: number | null;
   suppressed: boolean;
-  suppressionReason: string | null;
+  suppressionReason: SuppressionReason;
   questions: SummaryQuestionItem[];
 }
 
 export const IDENTIFIED_MODE_NOTICE =
   'Identified — respondents are told that their answers are linked to their name.';
+
+export const ANONYMOUS_MODE_NOTICE =
+  'Anonymous — answers are stored without respondent identity; results unlock only after close and with at least 5 responses.';
+
+export const MODE_BADGE_STYLES: Record<
+  ResponseMode,
+  { label: string; className: string }
+> = {
+  IDENTIFIED: {
+    label: 'Identified',
+    className: 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+  },
+  ANONYMOUS: {
+    label: 'Anonymous',
+    className: 'bg-indigo-50 text-indigo-800 border border-indigo-200',
+  },
+};
 
 export function displaySurveyTitle(title: string): string {
   return title.trim().length > 0 ? title : 'Untitled survey';

@@ -206,3 +206,94 @@ describe('TEST-F03-11: Concurrency Safety Under 10 Parallel Distinct Respondents
     });
   }
 });
+
+describe('TEST-F07-03: Anonymous Mode Concurrency Safety Under 20 Parallel Submissions (AC-F07-03, BR-01, BR-10, NFR-06)', () => {
+  beforeEach(async () => {
+    await clearDatabase();
+  });
+
+  for (let run = 1; run <= 3; run++) {
+    it(`Run ${run}/3: 20 simultaneous ANONYMOUS submissions store 1 Participation and 1 unlinked Response`, async () => {
+      const owner = await createUser({
+        email: `owner-anon-conc-${run}@example.edu`,
+        password: 'Password1!',
+        role: 'SURVEY_OWNER',
+      });
+
+      const respondent = await createUser({
+        email: `resp-anon-conc-${run}@example.edu`,
+        password: 'Password1!',
+        role: 'RESPONDENT',
+      });
+
+      const loginRes = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: respondent.email, password: 'Password1!' });
+      const token = loginRes.body.data.token;
+
+      const survey = await createSurvey(owner.id, {
+        title: `Anonymous Concurrency Survey Run ${run}`,
+        status: 'PUBLISHED',
+        mode: 'ANONYMOUS',
+      });
+
+      const q1 = await createQuestion(survey.id, {
+        position: 1,
+        type: 'SINGLE_CHOICE',
+        required: true,
+      });
+      const o1 = await createOption(q1.id, { position: 1, text: 'Opt 1' });
+
+      const q2 = await createQuestion(survey.id, {
+        position: 2,
+        type: 'RATING',
+        required: true,
+      });
+
+      const payload = {
+        answers: [
+          { questionId: q1.id, optionIds: [o1.id] },
+          { questionId: q2.id, rating: 5 },
+        ],
+      };
+
+      const responses = await Promise.all(
+        Array.from({ length: 20 }, () =>
+          request(app)
+            .post(`/api/v1/surveys/${survey.id}/responses`)
+            .set('Authorization', `Bearer ${token}`)
+            .send(payload)
+        )
+      );
+
+      const successResponses = responses.filter((r) => r.status === 201);
+      const duplicateResponses = responses.filter(
+        (r) => r.status === 409 && r.body.error?.code === 'DUPLICATE_RESPONSE'
+      );
+
+      expect(successResponses.length).toBe(1);
+      expect(successResponses[0].body.data).toEqual({
+        surveyId: survey.id,
+        submitted: true,
+      });
+      expect(duplicateResponses.length).toBe(19);
+
+      const participationCount = await prisma.participation.count({
+        where: { surveyId: survey.id, respondentId: respondent.id },
+      });
+      const storedResponses = await prisma.response.findMany({
+        where: { surveyId: survey.id },
+      });
+      const answerCount = await prisma.answer.count({
+        where: { response: { surveyId: survey.id } },
+      });
+
+      expect(participationCount).toBe(1);
+      expect(storedResponses).toHaveLength(1);
+      expect(storedResponses[0].mode).toBe('ANONYMOUS');
+      expect(storedResponses[0].respondentId).toBeNull();
+      expect(storedResponses[0].submittedAt).toBeNull();
+      expect(answerCount).toBe(2);
+    });
+  }
+});

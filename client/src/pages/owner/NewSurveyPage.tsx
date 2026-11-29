@@ -5,9 +5,11 @@ import { apiFetch, ApiClientError } from '../../lib/apiClient';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { Spinner } from '../../components/Spinner';
 import {
+  ANONYMOUS_MODE_NOTICE,
   IDENTIFIED_MODE_NOTICE,
   mapDetailsToFieldErrors,
   type QuestionType,
+  type ResponseMode,
   type SurveyDetail,
 } from './ownerUtils';
 
@@ -45,6 +47,7 @@ export const NewSurveyPage: React.FC = () => {
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [mode, setMode] = useState<ResponseMode>('IDENTIFIED');
   const [maxResponsesInput, setMaxResponsesInput] = useState('');
   const [maxResponsesBadInput, setMaxResponsesBadInput] = useState(false);
   const [questions, setQuestions] = useState<DraftQuestion[]>([]);
@@ -228,7 +231,7 @@ export const NewSurveyPage: React.FC = () => {
       const payload = {
         title: title.trim(),
         description,
-        mode: 'IDENTIFIED' as const,
+        mode,
         maxResponses: trimmedMaxResponses === '' ? null : Number(trimmedMaxResponses),
         questions: questions.map((q) =>
           q.type === 'SINGLE_CHOICE'
@@ -282,11 +285,6 @@ export const NewSurveyPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="rounded-lg bg-[#EAF6EF] border border-[#B7DFC7] px-4 py-3 text-sm text-[#006B3C]">
-        <span className="font-semibold">Response mode: </span>
-        {IDENTIFIED_MODE_NOTICE}
-      </div>
-
       {apiError && (
         <ErrorBanner
           message={apiError.message}
@@ -302,6 +300,60 @@ export const NewSurveyPage: React.FC = () => {
         noValidate
         className="space-y-6 bg-white rounded-lg border border-gray-200 p-4 sm:p-6 shadow-sm"
       >
+        <fieldset className="space-y-2.5">
+          <legend className="block text-sm font-medium text-gray-900">Response mode</legend>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label
+              htmlFor="survey-mode-identified"
+              className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition-colors ${
+                mode === 'IDENTIFIED'
+                  ? 'border-[#006B3C] bg-[#EAF6EF]/70'
+                  : 'border-gray-300 bg-white hover:bg-gray-50'
+              }`}
+            >
+              <input
+                id="survey-mode-identified"
+                name="mode"
+                type="radio"
+                value="IDENTIFIED"
+                checked={mode === 'IDENTIFIED'}
+                onChange={() => setMode('IDENTIFIED')}
+                className="mt-0.5 h-4 w-4 text-[#006B3C] focus:ring-[#006B3C] accent-[#006B3C] shrink-0"
+              />
+              <span className="space-y-0.5 text-sm">
+                <span className="block font-semibold text-gray-900">Identified</span>
+                <span className="block text-xs text-gray-700 leading-relaxed">
+                  {IDENTIFIED_MODE_NOTICE}
+                </span>
+              </span>
+            </label>
+
+            <label
+              htmlFor="survey-mode-anonymous"
+              className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition-colors ${
+                mode === 'ANONYMOUS'
+                  ? 'border-indigo-700 bg-indigo-50/70'
+                  : 'border-gray-300 bg-white hover:bg-gray-50'
+              }`}
+            >
+              <input
+                id="survey-mode-anonymous"
+                name="mode"
+                type="radio"
+                value="ANONYMOUS"
+                checked={mode === 'ANONYMOUS'}
+                onChange={() => setMode('ANONYMOUS')}
+                className="mt-0.5 h-4 w-4 text-indigo-700 focus:ring-indigo-700 accent-indigo-700 shrink-0"
+              />
+              <span className="space-y-0.5 text-sm">
+                <span className="block font-semibold text-gray-900">Anonymous</span>
+                <span className="block text-xs text-gray-700 leading-relaxed">
+                  {ANONYMOUS_MODE_NOTICE}
+                </span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
         <div className="space-y-1.5">
           <label htmlFor="survey-title" className="block text-sm font-medium text-gray-900">
             Title

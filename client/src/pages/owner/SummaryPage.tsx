@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { ShieldCheck } from 'lucide-react';
 import { apiFetch, ApiClientError } from '../../lib/apiClient';
 import { Spinner } from '../../components/Spinner';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import {
   displaySurveyTitle,
+  MODE_BADGE_STYLES,
   STATUS_BADGE_STYLES,
   type SurveySummaryData,
 } from './ownerUtils';
@@ -122,6 +124,7 @@ export const SummaryPage: React.FC = () => {
   }
 
   const badge = STATUS_BADGE_STYLES[summary.status];
+  const modeBadge = MODE_BADGE_STYLES[summary.mode ?? 'IDENTIFIED'];
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -144,6 +147,11 @@ export const SummaryPage: React.FC = () => {
           >
             {badge.label}
           </span>
+          <span
+            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${modeBadge.className}`}
+          >
+            {modeBadge.label}
+          </span>
         </div>
         <p className="text-base font-semibold text-gray-800">
           Total responses:{' '}
@@ -153,7 +161,19 @@ export const SummaryPage: React.FC = () => {
         </p>
       </header>
 
-      {summary.totalResponses === 0 ? (
+      {summary.suppressed ? (
+        <div
+          role="status"
+          className="rounded-lg border border-indigo-200 bg-indigo-50 p-5 text-sm text-indigo-950 flex items-start gap-3 shadow-sm"
+        >
+          <ShieldCheck className="w-5 h-5 text-indigo-700 mt-0.5 shrink-0" aria-hidden="true" />
+          <p className="font-medium leading-relaxed">
+            {summary.suppressionReason === 'SURVEY_OPEN'
+              ? 'Results are hidden while this anonymous survey is open. Close the survey to view results once enough responses are collected.'
+              : 'Results are hidden because fewer than 5 responses were collected (small-group privacy protection).'}
+          </p>
+        </div>
+      ) : summary.totalResponses === 0 ? (
         <EmptyState
           title="No responses yet."
           description="Summary charts and counts will appear once responses are submitted."

@@ -30,6 +30,23 @@ interface SurveyFormData {
   questions: QuestionData[];
 }
 
+type SubmitSurveyResponse =
+  | { responseId: string; surveyId: string; submittedAt: string }
+  | { surveyId: string; submitted: true };
+
+type ConfirmationState =
+  | { mode: 'IDENTIFIED'; submittedAt: string; responseId: string }
+  | { mode: 'ANONYMOUS'; bangkokDay: string };
+
+function getCurrentBangkokDay(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
 export const TakeSurveyPage: React.FC = () => {
   const { surveyId } = useParams<{ surveyId: string }>();
 
@@ -41,7 +58,7 @@ export const TakeSurveyPage: React.FC = () => {
   const [answers, setAnswers] = useState<Record<string, { optionIds?: string[]; rating?: number }>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<{ message: string; code?: string; details?: ApiErrorDetail[]; requestId?: string } | null>(null);
-  const [confirmation, setConfirmation] = useState<{ submittedAt: string; responseId: string } | null>(null);
+  const [confirmation, setConfirmation] = useState<ConfirmationState | null>(null);
 
   useEffect(() => {
     if (!surveyId) return;
@@ -102,7 +119,7 @@ export const TakeSurveyPage: React.FC = () => {
     setSubmitError(null);
 
     try {
-      const res = await apiFetch<{ responseId: string; surveyId: string; submittedAt: string }>(
+      const res = await apiFetch<SubmitSurveyResponse>(
         `/surveys/${survey.id}/responses`,
         {
           method: 'POST',
@@ -110,10 +127,18 @@ export const TakeSurveyPage: React.FC = () => {
         }
       );
 
-      setConfirmation({
-        submittedAt: res.data.submittedAt,
-        responseId: res.data.responseId,
-      });
+      if ('responseId' in res.data) {
+        setConfirmation({
+          mode: 'IDENTIFIED',
+          submittedAt: res.data.submittedAt,
+          responseId: res.data.responseId,
+        });
+      } else {
+        setConfirmation({
+          mode: 'ANONYMOUS',
+          bangkokDay: getCurrentBangkokDay(),
+        });
+      }
     } catch (err) {
       if (err instanceof ApiClientError) {
         setSubmitError({
@@ -184,7 +209,7 @@ export const TakeSurveyPage: React.FC = () => {
               to={`/my-responses/${survey.id}`}
               className="px-4 py-2 bg-[#006B3C] text-white rounded text-sm font-medium hover:bg-[#0B7A46]"
             >
-              View my submission
+              {survey.mode === 'ANONYMOUS' ? 'View participation' : 'View my submission'}
             </Link>
             <Link
               to="/available"
@@ -200,6 +225,36 @@ export const TakeSurveyPage: React.FC = () => {
 
   // Case 2: Confirmation banner after successful submission
   if (confirmation) {
+    if (confirmation.mode === 'ANONYMOUS') {
+      return (
+        <div className="max-w-2xl mx-auto px-4 py-8">
+          <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-6 shadow-sm text-center">
+            <CheckCircle2 className="w-12 h-12 text-indigo-700 mx-auto mb-3" />
+            <h2 className="text-xl font-bold text-indigo-950">
+              Anonymous response submitted on {confirmation.bangkokDay}.
+            </h2>
+            <p className="mt-2 text-sm text-indigo-900">
+              Your answers were recorded without any link to your identity.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link
+                to={`/my-responses/${survey.id}`}
+                className="px-4 py-2 bg-[#006B3C] text-white rounded text-sm font-medium hover:bg-[#0B7A46]"
+              >
+                View participation
+              </Link>
+              <Link
+                to="/available"
+                className="px-4 py-2 border border-gray-300 text-gray-700 rounded text-sm font-medium bg-white hover:bg-gray-50"
+              >
+                Back to Available Surveys
+              </Link>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     const formattedBangkokTime = new Date(confirmation.submittedAt).toLocaleString('en-US', {
       timeZone: 'Asia/Bangkok',
       dateStyle: 'medium',
@@ -247,9 +302,15 @@ export const TakeSurveyPage: React.FC = () => {
 
       <div className="bg-white rounded-lg border border-gray-200 p-6 shadow-sm mb-6">
         <div className="flex flex-wrap items-center gap-2 mb-2">
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
-            Identified
-          </span>
+          {survey.mode === 'ANONYMOUS' ? (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-800 border border-indigo-200">
+              Anonymous
+            </span>
+          ) : (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
+              Identified
+            </span>
+          )}
           {survey.maxResponses !== null && (
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
               Limit: {survey.maxResponses} responses
@@ -271,7 +332,7 @@ export const TakeSurveyPage: React.FC = () => {
                 to={`/my-responses/${survey.id}`}
                 className="mt-2 inline-block text-xs font-semibold text-[#006B3C] hover:underline"
               >
-                View my submission &rarr;
+                {survey.mode === 'ANONYMOUS' ? 'View participation' : 'View my submission'} &rarr;
               </Link>
             </div>
           ) : submitError.code === 'SURVEY_NOT_OPEN' ? (
@@ -370,10 +431,16 @@ export const TakeSurveyPage: React.FC = () => {
           );
         })}
 
-        {/* Notice strictly ABOVE Submit button as required by AC-F03-01 / Section 3 */}
-        <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-lg text-xs text-emerald-900 leading-relaxed font-medium">
-          Identified survey: your answers are linked to your name and the survey owner can see them.
-        </div>
+        {/* Notice strictly ABOVE Submit button as required by AC-F03-01 / AC-F07-01 / Section 3 */}
+        {survey.mode === 'ANONYMOUS' ? (
+          <div className="p-4 bg-indigo-50/80 border border-indigo-200 rounded-lg text-xs text-indigo-950 leading-relaxed font-medium">
+            Anonymous survey: your answers are stored with no link to your identity. Results are visible to the owner only after the survey closes.
+          </div>
+        ) : (
+          <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-lg text-xs text-emerald-900 leading-relaxed font-medium">
+            Identified survey: your answers are linked to your name and the survey owner can see them.
+          </div>
+        )}
 
         <div>
           <button

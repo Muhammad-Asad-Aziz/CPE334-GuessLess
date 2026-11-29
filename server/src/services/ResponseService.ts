@@ -216,13 +216,14 @@ export class ResponseService {
         throw mapPrismaError(err);
       }
 
-      // 6. Insert Response
+      // 6. Insert Response (BR-10: ANONYMOUS omits respondentId and submittedAt)
+      const isAnonymous = survey.mode === 'ANONYMOUS';
       const response = await tx.response.create({
         data: {
           surveyId,
-          mode: 'IDENTIFIED',
-          respondentId,
-          submittedAt: now,
+          mode: survey.mode,
+          respondentId: isAnonymous ? null : respondentId,
+          submittedAt: isAnonymous ? null : now,
           submittedDay: bangkokDate,
         },
       });
@@ -281,6 +282,13 @@ export class ResponseService {
         }
       }
 
+      if (isAnonymous) {
+        return {
+          surveyId: survey.id,
+          submitted: true as const,
+        };
+      }
+
       return {
         responseId: response.id,
         surveyId: survey.id,
@@ -309,29 +317,51 @@ export class ResponseService {
       }),
     ]);
 
-    const surveyIds = participations.map((p) => p.surveyId);
-    const responses = await prisma.response.findMany({
-      where: {
-        respondentId,
-        surveyId: { in: surveyIds },
-      },
-      select: {
-        id: true,
-        surveyId: true,
-        submittedAt: true,
-      },
-    });
+    const identifiedSurveyIds = participations
+      .filter((p) => p.survey.mode === 'IDENTIFIED')
+      .map((p) => p.surveyId);
+    const responses =
+      identifiedSurveyIds.length > 0
+        ? await prisma.response.findMany({
+            where: {
+              respondentId,
+              surveyId: { in: identifiedSurveyIds },
+            },
+            select: {
+              id: true,
+              surveyId: true,
+              submittedAt: true,
+            },
+          })
+        : [];
     const responseMap = new Map(responses.map((r) => [r.surveyId, r]));
 
     const now = new Date();
     const data = participations.map((p) => {
+      const participatedDay = calendarDay(p.participatedDay);
+      const status = effectiveStatus(p.survey, now);
+
+      if (p.survey.mode === 'ANONYMOUS') {
+        return {
+          surveyId: p.surveyId,
+          title: p.survey.title,
+          mode: 'ANONYMOUS' as const,
+          status,
+          participated: true as const,
+          participatedDay,
+          answersAvailable: false as const,
+        };
+      }
+
       const resp = responseMap.get(p.surveyId);
       return {
         surveyId: p.surveyId,
         title: p.survey.title,
-        mode: p.survey.mode,
-        status: effectiveStatus(p.survey, now),
-        participatedDay: calendarDay(p.participatedDay),
+        mode: 'IDENTIFIED' as const,
+        status,
+        participated: true as const,
+        participatedDay,
+        answersAvailable: true as const,
         responseId: resp?.id,
         submittedAt: resp?.submittedAt ?? null,
       };
@@ -350,8 +380,38 @@ export class ResponseService {
   /**
    * FR-09: Get own response by surveyId.
    * Scoped strictly by respondentId = caller.
+   * For ANONYMOUS surveys, returns participation day only without querying Response (BR-10).
    */
   async getMyResponse(surveyId: string, respondentId: string) {
+    const participation = await prisma.participation.findUnique({
+      where: {
+        surveyId_respondentId: {
+          surveyId,
+          respondentId,
+        },
+      },
+      include: {
+        survey: true,
+      },
+    });
+
+    if (!participation) {
+      throw new NotFoundError('Submission not found.');
+    }
+
+    if (participation.survey.mode === 'ANONYMOUS') {
+      return {
+        data: {
+          surveyId: participation.surveyId,
+          title: participation.survey.title,
+          mode: 'ANONYMOUS' as const,
+          participated: true as const,
+          participatedDay: calendarDay(participation.participatedDay),
+          answersAvailable: false as const,
+        },
+      };
+    }
+
     const response = await prisma.response.findUnique({
       where: {
         surveyId_respondentId: {
@@ -393,7 +453,7 @@ export class ResponseService {
 
   /**
    * FR-09: Get own response by responseId.
-   * Scoped strictly by respondentId = caller.
+   * Scoped strictly by respondentId = caller and mode = IDENTIFIED.
    */
   async getResponseById(responseId: string, respondentId: string) {
     const response = await prisma.response.findUnique({
@@ -423,7 +483,7 @@ export class ResponseService {
       },
     });
 
-    if (!response || response.respondentId !== respondentId) {
+    if (!response || response.respondentId !== respondentId || response.mode !== 'IDENTIFIED') {
       throw new NotFoundError('Submission not found.');
     }
 
@@ -458,6 +518,7 @@ export class ResponseService {
         title: response.survey.title,
         mode: response.mode,
         submittedAt: response.submittedAt,
+        answersAvailable: true as const,
         answers: formattedAnswers,
       },
     };

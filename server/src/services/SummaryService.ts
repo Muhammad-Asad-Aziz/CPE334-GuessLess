@@ -1,6 +1,8 @@
-import { SurveyStatus } from '@prisma/client';
+import { ResponseMode, SurveyStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
+import { getConfig, loadConfig } from '../config/env';
 import { effectiveStatus } from '../domain/effectiveStatus';
+import { applyAnonymousSuppression, type SuppressionReason } from '../domain/suppression';
 import {
   buildSummary,
   type RatingBucket,
@@ -13,10 +15,11 @@ export interface SurveySummaryDto {
   surveyId: string;
   title: string;
   status: SurveyStatus;
+  mode: ResponseMode;
   totalResponses: number;
   maxResponses: number | null;
   suppressed: boolean;
-  suppressionReason: string | null;
+  suppressionReason: SuppressionReason;
   questions: SummaryQuestionResult[];
 }
 
@@ -64,6 +67,7 @@ export class SummaryService {
         id: true,
         title: true,
         status: true,
+        mode: true,
         maxResponses: true,
         closeAt: true,
         questions: {
@@ -95,6 +99,38 @@ export class SummaryService {
     }
 
     const status = effectiveStatus(survey, new Date());
+    const totalResponses = await prisma.response.count({
+      where: { surveyId: survey.id },
+    });
+
+    const minResponses =
+      process.env.NODE_ENV === 'test' && process.env.ANON_MIN_RESPONSES !== undefined
+        ? loadConfig().ANON_MIN_RESPONSES
+        : getConfig().ANON_MIN_RESPONSES;
+
+    const preSuppression = applyAnonymousSuppression(
+      {
+        mode: survey.mode,
+        effectiveStatus: status,
+        totalResponses,
+        minResponses,
+      },
+      []
+    );
+
+    if (preSuppression.suppressed) {
+      return {
+        surveyId: survey.id,
+        title: survey.title,
+        status,
+        mode: survey.mode,
+        totalResponses,
+        maxResponses: survey.maxResponses,
+        suppressed: preSuppression.suppressed,
+        suppressionReason: preSuppression.suppressionReason,
+        questions: [],
+      };
+    }
 
     const summaryQuestions: SummaryQuestionInput[] = [];
     const choiceQuestionIds: string[] = [];
@@ -127,11 +163,8 @@ export class SummaryService {
       }
     }
 
-    const [totalResponses, choiceAnswerCounts, choiceOptionCounts, ratingGroups] =
+    const [choiceAnswerCounts, choiceOptionCounts, ratingGroups] =
       await Promise.all([
-        prisma.response.count({
-          where: { surveyId: survey.id },
-        }),
         fetchChoiceAnswerCounts(choiceQuestionIds),
         fetchChoiceOptionCounts(choiceOptionIds),
         fetchRatingAggregates(ratingQuestionIds),
@@ -181,15 +214,26 @@ export class SummaryService {
       ratingByQuestionId,
     });
 
+    const visibility = applyAnonymousSuppression(
+      {
+        mode: survey.mode,
+        effectiveStatus: status,
+        totalResponses: computed.totalResponses,
+        minResponses,
+      },
+      computed.questions
+    );
+
     return {
       surveyId: survey.id,
       title: survey.title,
       status,
+      mode: survey.mode,
       totalResponses: computed.totalResponses,
       maxResponses: survey.maxResponses,
-      suppressed: false,
-      suppressionReason: null,
-      questions: computed.questions,
+      suppressed: visibility.suppressed,
+      suppressionReason: visibility.suppressionReason,
+      questions: visibility.questions,
     };
   }
 }
