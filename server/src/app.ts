@@ -31,6 +31,16 @@ app.use(requestIdMiddleware);
 app.use(
   pinoHttp({
     logger,
+    serializers: {
+      req: (req) => ({
+        id: req.id,
+        method: req.method,
+        url: req.url,
+      }),
+      res: (res) => ({
+        statusCode: res.statusCode,
+      }),
+    },
     customProps: (req) => ({
       requestId: req.id,
     }),

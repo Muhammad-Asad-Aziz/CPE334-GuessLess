@@ -8,6 +8,7 @@ import { ErrorBanner } from '../../components/ErrorBanner';
 import {
   displaySurveyTitle,
   formatBangkokDateTime,
+  MODE_BADGE_STYLES,
   STATUS_BADGE_STYLES,
   type SurveyListItem,
 } from './ownerUtils';
@@ -169,6 +170,7 @@ export const MySurveysPage: React.FC = () => {
               <tbody className="divide-y divide-gray-200">
                 {surveys.map((survey) => {
                   const badge = STATUS_BADGE_STYLES[survey.status];
+                  const modeBadge = MODE_BADGE_STYLES[survey.mode ?? 'IDENTIFIED'];
                   const titleText = displaySurveyTitle(survey.title);
                   return (
                     <tr key={survey.id} className="hover:bg-gray-50">
@@ -181,11 +183,18 @@ export const MySurveysPage: React.FC = () => {
                         </Link>
                       </th>
                       <td className="px-3 py-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${badge.className}`}
-                        >
-                          {badge.label}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${badge.className}`}
+                          >
+                            {badge.label}
+                          </span>
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${modeBadge.className}`}
+                          >
+                            {modeBadge.label}
+                          </span>
+                        </div>
                       </td>
                       <td className="px-3 py-3 text-right tabular-nums text-gray-800 whitespace-nowrap">
                         {survey.maxResponses !== null ? (
@@ -237,6 +246,7 @@ export const MySurveysPage: React.FC = () => {
           <ul role="list" className="space-y-3 md:hidden">
             {surveys.map((survey) => {
               const badge = STATUS_BADGE_STYLES[survey.status];
+              const modeBadge = MODE_BADGE_STYLES[survey.mode ?? 'IDENTIFIED'];
               const titleText = displaySurveyTitle(survey.title);
               return (
                 <li
@@ -252,11 +262,18 @@ export const MySurveysPage: React.FC = () => {
                         {titleText}
                       </Link>
                     </h2>
-                    <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium shrink-0 ${badge.className}`}
-                    >
-                      {badge.label}
-                    </span>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${badge.className}`}
+                      >
+                        {badge.label}
+                      </span>
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${modeBadge.className}`}
+                      >
+                        {modeBadge.label}
+                      </span>
+                    </div>
                   </div>
 
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-gray-600">

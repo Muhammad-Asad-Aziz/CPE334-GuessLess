@@ -62,6 +62,7 @@ export interface SurveyEligibilityDto {
 export interface SurveyListItemDto {
   id: string;
   title: string;
+  mode: ResponseMode;
   status: SurveyStatus;
   responseCount: number;
   maxResponses: number | null;
@@ -186,7 +187,7 @@ export class SurveyService {
           ownerId,
           title: input.title,
           description: input.description,
-          mode: 'IDENTIFIED',
+          mode: input.mode,
           status: 'DRAFT',
           eligibility: 'ALL',
           maxResponses: input.maxResponses ?? null,
@@ -244,6 +245,7 @@ export class SurveyService {
       data: surveys.map((survey) => ({
         id: survey.id,
         title: survey.title,
+        mode: survey.mode,
         status: effectiveStatus(survey, now),
         responseCount: countsBySurvey.get(survey.id) ?? 0,
         maxResponses: survey.maxResponses,
@@ -358,12 +360,6 @@ export class SurveyService {
     const currentEffectiveStatus = effectiveStatus(survey, now);
 
     if (survey.status === 'DRAFT') {
-      if (input.mode === 'ANONYMOUS') {
-        throw new ValidationError('The request is not valid.', [
-          { field: 'mode', issue: 'is not available yet' },
-        ]);
-      }
-
       if (
         input.closeAt !== undefined &&
         input.closeAt !== null &&

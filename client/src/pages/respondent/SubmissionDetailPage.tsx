@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { apiFetch, ApiClientError } from '../../lib/apiClient';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { Spinner } from '../../components/Spinner';
-import { ArrowLeft, CheckCircle, Clock } from 'lucide-react';
+import { ArrowLeft, CheckCircle, Clock, ShieldCheck } from 'lucide-react';
 
 interface SelectedOption {
   id: string;
@@ -19,14 +19,26 @@ interface FormattedAnswer {
   rating: number | null;
 }
 
-interface SubmissionDetailData {
+interface IdentifiedSubmissionDetailData {
   responseId: string;
   surveyId: string;
   title: string;
-  mode: 'IDENTIFIED' | 'ANONYMOUS';
+  mode: 'IDENTIFIED';
   submittedAt: string | null;
+  answersAvailable?: true;
   answers: FormattedAnswer[];
 }
+
+interface AnonymousSubmissionDetailData {
+  surveyId: string;
+  title: string;
+  mode: 'ANONYMOUS';
+  participated: true;
+  participatedDay: string;
+  answersAvailable: false;
+}
+
+type SubmissionDetailData = IdentifiedSubmissionDetailData | AnonymousSubmissionDetailData;
 
 export const SubmissionDetailPage: React.FC = () => {
   const { surveyId } = useParams<{ surveyId: string }>();
@@ -102,6 +114,38 @@ export const SubmissionDetailPage: React.FC = () => {
   }
 
   if (!submission) return null;
+
+  if (submission.mode === 'ANONYMOUS') {
+    const participatedDay = submission.participatedDay || 'Unknown';
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-8">
+        <Link
+          to="/my-responses"
+          className="inline-flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900 mb-6 transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to My Submissions
+        </Link>
+
+        <div className="bg-white rounded-lg border border-gray-200 p-6 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-800 border border-indigo-200">
+              Anonymous
+            </span>
+          </div>
+
+          <h1 className="text-2xl font-bold text-gray-900 break-words">{submission.title}</h1>
+
+          <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 p-4 text-sm text-indigo-950 flex items-start gap-3">
+            <ShieldCheck className="w-5 h-5 text-indigo-700 mt-0.5 shrink-0" aria-hidden="true" />
+            <p className="leading-relaxed">
+              You participated on {participatedDay} (Asia/Bangkok). Answers to anonymous surveys are stored without respondent identity and cannot be retrieved.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const formattedBangkokTime = submission.submittedAt
     ? new Date(submission.submittedAt).toLocaleString('en-US', {

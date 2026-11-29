@@ -86,9 +86,15 @@ export const AvailableSurveysPage: React.FC = () => {
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
-                      Identified
-                    </span>
+                    {survey.mode === 'ANONYMOUS' ? (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-800 border border-indigo-200">
+                        Anonymous
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
+                        Identified
+                      </span>
+                    )}
                     {survey.maxResponses !== null && (
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
                         Limit: {survey.maxResponses} responses
@@ -124,7 +130,7 @@ export const AvailableSurveysPage: React.FC = () => {
                     to={`/my-responses/${survey.id}`}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-[#006B3C] hover:text-[#0B7A46] hover:underline"
                   >
-                    View my submission
+                    {survey.mode === 'ANONYMOUS' ? 'View participation' : 'View my submission'}
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 ) : (

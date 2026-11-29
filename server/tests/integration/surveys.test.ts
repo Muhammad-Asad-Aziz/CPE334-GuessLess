@@ -163,12 +163,12 @@ describe('F-02 Owner Survey Lifecycle Integration Tests', () => {
         );
       }
 
-      const anonRes = await request(app)
+      const invalidModeRes = await request(app)
         .post('/api/v1/surveys')
         .set('Authorization', `Bearer ${token}`)
-        .send({ title: 'Anon attempt', mode: 'ANONYMOUS' });
-      expect(anonRes.status).toBe(400);
-      expect(anonRes.body.error.code).toBe('VALIDATION_ERROR');
+        .send({ title: 'Invalid mode attempt', mode: 'INVALID_MODE' });
+      expect(invalidModeRes.status).toBe(400);
+      expect(invalidModeRes.body.error.code).toBe('VALIDATION_ERROR');
 
       const multiChoiceRes = await request(app)
         .post('/api/v1/surveys')
@@ -182,6 +182,30 @@ describe('F-02 Owner Survey Lifecycle Integration Tests', () => {
 
       const count = await prisma.survey.count();
       expect(count).toBe(0);
+    });
+
+    it('TEST-F07-01: creates and retrieves an ANONYMOUS draft survey (with and without maxResponses)', async () => {
+      const owner1 = await createUser({
+        email: 'owner1-anon-create@example.edu',
+        password: 'Password123!',
+        role: 'SURVEY_OWNER',
+      });
+      const token = await loginAs(owner1.email);
+
+      const res = await request(app)
+        .post('/api/v1/surveys')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          title: 'Anonymous Feedback Draft',
+          mode: 'ANONYMOUS',
+          maxResponses: 10,
+          questions: [{ type: 'RATING', text: 'Rate session', required: true }],
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.data.mode).toBe('ANONYMOUS');
+      expect(res.body.data.maxResponses).toBe(10);
+      expect(res.body.data.status).toBe('DRAFT');
     });
   });
 

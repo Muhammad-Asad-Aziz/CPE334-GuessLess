@@ -6,6 +6,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { Spinner } from '../../components/Spinner';
 import {
+  ANONYMOUS_MODE_NOTICE,
   bangkokDateTimeLocalToIso,
   formatBangkokDateTime,
   IDENTIFIED_MODE_NOTICE,
@@ -13,6 +14,7 @@ import {
   mapDetailsToFieldErrors,
   STATUS_BADGE_STYLES,
   type QuestionType,
+  type ResponseMode,
   type SurveyDetail,
 } from './ownerUtils';
 
@@ -56,6 +58,7 @@ export const EditSurveyPage: React.FC = () => {
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [mode, setMode] = useState<ResponseMode>('IDENTIFIED');
   const [maxResponsesInput, setMaxResponsesInput] = useState('');
   const [maxResponsesBadInput, setMaxResponsesBadInput] = useState(false);
   const [closeAtInput, setCloseAtInput] = useState('');
@@ -80,6 +83,7 @@ export const EditSurveyPage: React.FC = () => {
         setSurvey(data);
         setTitle(data.title);
         setDescription(data.description);
+        setMode(data.mode);
         setMaxResponsesInput(data.maxResponses !== null ? String(data.maxResponses) : '');
         setCloseAtInput(isoToBangkokDateTimeLocal(data.closeAt));
         setQuestions(
@@ -310,7 +314,7 @@ export const EditSurveyPage: React.FC = () => {
         payload = {
           title: title.trim(),
           description,
-          mode: 'IDENTIFIED',
+          mode,
           maxResponses: trimmedMaxResponses === '' ? null : Number(trimmedMaxResponses),
           closeAt: closeAtIso,
           questions: questions.map((q) =>
@@ -470,6 +474,63 @@ export const EditSurveyPage: React.FC = () => {
         noValidate
         className="space-y-6 bg-white rounded-lg border border-gray-200 p-4 sm:p-6 shadow-sm"
       >
+        {isDraft && (
+          <fieldset className="space-y-2.5">
+            <legend className="block text-sm font-medium text-gray-900">Response mode</legend>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label
+                htmlFor="edit-survey-mode-identified"
+                className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition-colors ${
+                  mode === 'IDENTIFIED'
+                    ? 'border-[#006B3C] bg-[#EAF6EF]/70'
+                    : 'border-gray-300 bg-white hover:bg-gray-50'
+                }`}
+              >
+                <input
+                  id="edit-survey-mode-identified"
+                  name="mode"
+                  type="radio"
+                  value="IDENTIFIED"
+                  checked={mode === 'IDENTIFIED'}
+                  onChange={() => setMode('IDENTIFIED')}
+                  className="mt-0.5 h-4 w-4 text-[#006B3C] focus:ring-[#006B3C] accent-[#006B3C] shrink-0"
+                />
+                <span className="space-y-0.5 text-sm">
+                  <span className="block font-semibold text-gray-900">Identified</span>
+                  <span className="block text-xs text-gray-700 leading-relaxed">
+                    {IDENTIFIED_MODE_NOTICE}
+                  </span>
+                </span>
+              </label>
+
+              <label
+                htmlFor="edit-survey-mode-anonymous"
+                className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition-colors ${
+                  mode === 'ANONYMOUS'
+                    ? 'border-indigo-700 bg-indigo-50/70'
+                    : 'border-gray-300 bg-white hover:bg-gray-50'
+                }`}
+              >
+                <input
+                  id="edit-survey-mode-anonymous"
+                  name="mode"
+                  type="radio"
+                  value="ANONYMOUS"
+                  checked={mode === 'ANONYMOUS'}
+                  onChange={() => setMode('ANONYMOUS')}
+                  className="mt-0.5 h-4 w-4 text-indigo-700 focus:ring-indigo-700 accent-indigo-700 shrink-0"
+                />
+                <span className="space-y-0.5 text-sm">
+                  <span className="block font-semibold text-gray-900">Anonymous</span>
+                  <span className="block text-xs text-gray-700 leading-relaxed">
+                    {ANONYMOUS_MODE_NOTICE}
+                  </span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+        )}
+
         <div className="space-y-1.5">
           <label htmlFor="edit-survey-title" className="block text-sm font-medium text-gray-900">
             Title {!isDraft && <span aria-hidden="true" className="text-red-600">*</span>}
@@ -655,7 +716,7 @@ export const EditSurveyPage: React.FC = () => {
             <div>
               <span className="text-xs font-medium text-gray-500">Response mode</span>
               <p className="mt-0.5 text-gray-900">
-                {survey.mode === 'IDENTIFIED' ? IDENTIFIED_MODE_NOTICE : 'Anonymous'}
+                {survey.mode === 'IDENTIFIED' ? IDENTIFIED_MODE_NOTICE : ANONYMOUS_MODE_NOTICE}
               </p>
             </div>
             <div>

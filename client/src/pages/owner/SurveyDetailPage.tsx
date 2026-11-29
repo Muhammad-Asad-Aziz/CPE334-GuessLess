@@ -6,9 +6,11 @@ import { Spinner } from '../../components/Spinner';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import {
+  ANONYMOUS_MODE_NOTICE,
   displaySurveyTitle,
   formatBangkokDateTime,
   IDENTIFIED_MODE_NOTICE,
+  MODE_BADGE_STYLES,
   STATUS_BADGE_STYLES,
   type SurveyDetail,
 } from './ownerUtils';
@@ -228,6 +230,7 @@ export const SurveyDetailPage: React.FC = () => {
   }
 
   const badge = STATUS_BADGE_STYLES[survey.status];
+  const modeBadge = MODE_BADGE_STYLES[survey.mode];
   const titleText = displaySurveyTitle(survey.title);
 
   return (
@@ -298,6 +301,11 @@ export const SurveyDetailPage: React.FC = () => {
                 className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${badge.className}`}
               >
                 {badge.label}
+              </span>
+              <span
+                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${modeBadge.className}`}
+              >
+                {modeBadge.label}
               </span>
             </div>
             {survey.description ? (
@@ -412,7 +420,7 @@ export const SurveyDetailPage: React.FC = () => {
           <div>
             <dt className="text-xs font-medium text-gray-500">Response mode</dt>
             <dd className="mt-1 text-gray-900">
-              {survey.mode === 'IDENTIFIED' ? IDENTIFIED_MODE_NOTICE : 'Anonymous'}
+              {survey.mode === 'IDENTIFIED' ? IDENTIFIED_MODE_NOTICE : ANONYMOUS_MODE_NOTICE}
             </dd>
           </div>
           <div>

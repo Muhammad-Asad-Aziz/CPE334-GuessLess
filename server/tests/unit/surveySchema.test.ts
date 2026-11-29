@@ -280,17 +280,37 @@ describe('Survey Create / Save-Draft Schema (TEST-F02-01, AC-F02-01)', () => {
     }
   });
 
-  // Row 12: mode ANONYMOUS -> rejected, field mode
-  it('rejects ANONYMOUS mode in Sprint 1 on field mode (row 12)', () => {
-    const res = createSurveySchema.safeParse({
+  // Row 12: mode ANONYMOUS -> accepted (F-07), invalid mode -> rejected, field mode
+  it('accepts ANONYMOUS mode (with or without maxResponses) and rejects invalid mode values on field mode (TEST-F07-01, row 12)', () => {
+    const anonRes = createSurveySchema.safeParse({
       ...validBaseRequest,
       mode: 'ANONYMOUS',
     });
-    expect(res.success).toBe(false);
-    if (!res.success) {
-      const modeIssue = res.error.issues.find((i) => i.path.join('.') === 'mode');
+    expect(anonRes.success).toBe(true);
+    if (anonRes.success) {
+      expect(anonRes.data.mode).toBe('ANONYMOUS');
+    }
+
+    const anonQuotaRes = createSurveySchema.safeParse({
+      ...validBaseRequest,
+      mode: 'ANONYMOUS',
+      maxResponses: 10,
+    });
+    expect(anonQuotaRes.success).toBe(true);
+    if (anonQuotaRes.success) {
+      expect(anonQuotaRes.data.mode).toBe('ANONYMOUS');
+      expect(anonQuotaRes.data.maxResponses).toBe(10);
+    }
+
+    const invalidRes = createSurveySchema.safeParse({
+      ...validBaseRequest,
+      mode: 'INVALID_MODE',
+    });
+    expect(invalidRes.success).toBe(false);
+    if (!invalidRes.success) {
+      const modeIssue = invalidRes.error.issues.find((i) => i.path.join('.') === 'mode');
       expect(modeIssue).toBeDefined();
-      expect(modeIssue?.message).toBe('is not available yet');
+      expect(modeIssue?.message).toBe('must be IDENTIFIED or ANONYMOUS');
     }
   });
 

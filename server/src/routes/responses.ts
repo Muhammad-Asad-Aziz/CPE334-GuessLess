@@ -5,6 +5,7 @@ import { requireRole } from '../middleware/requireRole';
 import { validate } from '../middleware/validate';
 import { responseService } from '../services/ResponseService';
 import { NotFoundError } from '../errors';
+import { logger } from '../lib/logger';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -45,6 +46,17 @@ responsesRouter.post(
         req.body,
         testAnswerWriter
       );
+
+      if (!('responseId' in result)) {
+        logger.info(
+          {
+            userId: req.user!.id,
+            route: '/api/v1/surveys/:id/responses',
+            status: 201,
+          },
+          'Anonymous response submitted'
+        );
+      }
 
       res.status(201).json({ data: result });
     } catch (err) {
