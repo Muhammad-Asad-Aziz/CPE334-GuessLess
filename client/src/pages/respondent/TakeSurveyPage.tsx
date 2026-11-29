@@ -4,6 +4,7 @@ import { apiFetch, ApiClientError, ApiErrorDetail } from '../../lib/apiClient';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { Spinner } from '../../components/Spinner';
 import { CheckCircle2, AlertTriangle, ArrowLeft } from 'lucide-react';
+import { formatBangkokDateTime } from '../owner/ownerUtils';
 
 interface OptionData {
   id: string;
@@ -26,6 +27,7 @@ interface SurveyFormData {
   description: string;
   mode: 'IDENTIFIED' | 'ANONYMOUS';
   maxResponses: number | null;
+  closeAt: string | null;
   alreadyResponded: boolean;
   questions: QuestionData[];
 }
@@ -160,6 +162,22 @@ export const TakeSurveyPage: React.FC = () => {
               </Link>
             </div>
           </div>
+        ) : fetchError.code === 'NOT_FOUND' ? (
+          <div className="bg-white border border-gray-200 rounded-lg p-6 text-center space-y-3">
+            <h2 className="text-lg font-semibold text-gray-900">Survey not found.</h2>
+            <p className="text-sm text-gray-600">
+              This survey does not exist or is not available for your account.
+            </p>
+            <div className="pt-1">
+              <Link
+                to="/available"
+                className="inline-flex items-center gap-1 px-4 py-2 bg-[#006B3C] text-white rounded text-sm font-medium hover:bg-[#0B7A46]"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back to Available Surveys
+              </Link>
+            </div>
+          </div>
         ) : (
           <ErrorBanner message={fetchError.message} requestId={fetchError.requestId} />
         )}
@@ -253,6 +271,11 @@ export const TakeSurveyPage: React.FC = () => {
           {survey.maxResponses !== null && (
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
               Limit: {survey.maxResponses} responses
+            </span>
+          )}
+          {survey.closeAt !== null && (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700 border border-gray-200 tabular-nums">
+              Closes: {formatBangkokDateTime(survey.closeAt)}
             </span>
           )}
         </div>

@@ -77,6 +77,14 @@ export const createSurveySchema = z
       .max(1000, 'must be between 1 and 1000')
       .nullable()
       .optional(),
+    closeAt: z
+      .string({ invalid_type_error: 'must be a valid ISO-8601 datetime' })
+      .datetime({ offset: true, message: 'must be a valid ISO-8601 datetime' })
+      .refine((val) => new Date(val).getTime() > Date.now(), {
+        message: 'must be in the future',
+      })
+      .nullable()
+      .optional(),
     questions: z
       .array(questionInputSchema)
       .max(30, 'must have at most 30 questions')
@@ -87,6 +95,86 @@ export const createSurveySchema = z
 export type OptionInput = z.infer<typeof optionInputSchema>;
 export type QuestionInput = z.infer<typeof questionInputSchema>;
 export type CreateSurveyInput = z.infer<typeof createSurveySchema>;
+
+export const updateSurveySchema = z
+  .object({
+    title: z.string().trim().max(120, 'must be at most 120 characters').optional(),
+    description: z.string().max(1000, 'must be at most 1000 characters').optional(),
+    mode: z
+      .enum(['IDENTIFIED', 'ANONYMOUS'], {
+        errorMap: () => ({ message: 'must be IDENTIFIED or ANONYMOUS' }),
+      })
+      .optional(),
+    maxResponses: z
+      .number({ invalid_type_error: 'must be an integer between 1 and 1000' })
+      .int('must be an integer between 1 and 1000')
+      .min(1, 'must be between 1 and 1000')
+      .max(1000, 'must be between 1 and 1000')
+      .nullable()
+      .optional(),
+    closeAt: z
+      .string({ invalid_type_error: 'must be a valid ISO-8601 datetime' })
+      .datetime({ offset: true, message: 'must be a valid ISO-8601 datetime' })
+      .nullable()
+      .optional(),
+    questions: z.array(questionInputSchema).max(30, 'must have at most 30 questions').optional(),
+  })
+  .strict();
+
+export const eligibilitySchema = z
+  .object({
+    eligibility: z.enum(['ALL', 'SELECTED'], {
+      errorMap: () => ({ message: 'must be ALL or SELECTED' }),
+    }),
+    respondentIds: z
+      .array(z.string(), { invalid_type_error: 'must be an array of respondent UUIDs' })
+      .optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.eligibility === 'ALL') {
+      if (data.respondentIds && data.respondentIds.length > 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['respondentIds'],
+          message: 'must be empty when eligibility is ALL',
+        });
+      }
+      return;
+    }
+
+    if (!data.respondentIds || data.respondentIds.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['respondentIds'],
+        message: 'at least 1 respondent is required when eligibility is SELECTED',
+      });
+      return;
+    }
+
+    const uuidCheck = z.string().uuid();
+    for (const id of data.respondentIds) {
+      if (!uuidCheck.safeParse(id).success) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['respondentIds'],
+          message: 'must contain valid UUIDs',
+        });
+        return;
+      }
+    }
+
+    if (new Set(data.respondentIds).size !== data.respondentIds.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['respondentIds'],
+        message: 'must contain unique respondent IDs',
+      });
+    }
+  });
+
+export type UpdateSurveyInput = z.infer<typeof updateSurveySchema>;
+export type EligibilityInput = z.infer<typeof eligibilitySchema>;
 
 export const uuidParamSchema = z.object({
   id: z.string().uuid('must be a valid UUID'),

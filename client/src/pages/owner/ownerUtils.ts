@@ -38,6 +38,7 @@ export interface SurveyDetail {
   mode: ResponseMode;
   status: SurveyStatus;
   eligibility: 'ALL' | 'SELECTED';
+  eligibleRespondentIds?: string[];
   maxResponses: number | null;
   createdAt: string;
   publishedAt: string | null;
@@ -45,6 +46,12 @@ export interface SurveyDetail {
   closedAt: string | null;
   responseCount: number;
   questions: SurveyQuestionDetail[];
+}
+
+export interface RespondentOption {
+  id: string;
+  displayName: string;
+  email: string;
 }
 
 export interface SummaryOptionItem {
@@ -112,6 +119,36 @@ export function formatBangkokDateTime(isoString: string | null | undefined): str
   const parts = BANGKOK_FORMATTER.formatToParts(date);
   const lookup = Object.fromEntries(parts.map((p) => [p.type, p.value]));
   return `${lookup.year}-${lookup.month}-${lookup.day} ${lookup.hour}:${lookup.minute}`;
+}
+
+export function isoToBangkokDateTimeLocal(isoString: string | null | undefined): string {
+  if (!isoString) {
+    return '';
+  }
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const parts = BANGKOK_FORMATTER.formatToParts(date);
+  const lookup = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return `${lookup.year}-${lookup.month}-${lookup.day}T${lookup.hour}:${lookup.minute}`;
+}
+
+export function bangkokDateTimeLocalToIso(localValue: string): string | null {
+  const trimmed = localValue.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const match = trimmed.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2}))?$/);
+  if (!match) {
+    return null;
+  }
+  const seconds = match[3] ?? '00';
+  const parsed = new Date(`${match[1]}T${match[2]}:${seconds}+07:00`);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed.toISOString();
 }
 
 export const STATUS_BADGE_STYLES: Record<

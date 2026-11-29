@@ -5,6 +5,7 @@ import { apiFetch, ApiClientError } from '../../lib/apiClient';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { Spinner } from '../../components/Spinner';
 import {
+  bangkokDateTimeLocalToIso,
   IDENTIFIED_MODE_NOTICE,
   mapDetailsToFieldErrors,
   type QuestionType,
@@ -47,6 +48,7 @@ export const NewSurveyPage: React.FC = () => {
   const [description, setDescription] = useState('');
   const [maxResponsesInput, setMaxResponsesInput] = useState('');
   const [maxResponsesBadInput, setMaxResponsesBadInput] = useState(false);
+  const [closeAtInput, setCloseAtInput] = useState('');
   const [questions, setQuestions] = useState<DraftQuestion[]>([]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<ApiClientError | null>(null);
@@ -171,6 +173,12 @@ export const NewSurveyPage: React.FC = () => {
     if (questions.length > MAX_QUESTIONS) {
       errors.questions = `A survey can have at most ${MAX_QUESTIONS} questions.`;
     }
+    if (closeAtInput.trim().length > 0) {
+      const closeAtIso = bangkokDateTimeLocalToIso(closeAtInput);
+      if (!closeAtIso || new Date(closeAtIso).getTime() <= Date.now()) {
+        errors.closeAt = 'Scheduled close date must be in the future.';
+      }
+    }
 
     questions.forEach((q, i) => {
       const trimmedText = q.text.trim();
@@ -225,11 +233,13 @@ export const NewSurveyPage: React.FC = () => {
 
     try {
       const trimmedMaxResponses = maxResponsesInput.trim();
+      const closeAtIso = bangkokDateTimeLocalToIso(closeAtInput);
       const payload = {
         title: title.trim(),
         description,
         mode: 'IDENTIFIED' as const,
         maxResponses: trimmedMaxResponses === '' ? null : Number(trimmedMaxResponses),
+        closeAt: closeAtIso,
         questions: questions.map((q) =>
           q.type === 'SINGLE_CHOICE'
             ? {
@@ -416,6 +426,56 @@ export const NewSurveyPage: React.FC = () => {
               className="text-xs text-red-700 font-medium"
             >
               {fieldErrors.maxResponses}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="survey-close-at" className="block text-sm font-medium text-gray-900">
+            Scheduled close date and time (optional, Asia/Bangkok)
+          </label>
+          <p id="survey-close-at-hint" className="text-xs text-gray-500">
+            Leave blank for no automatic close date. If set, must be in the future (UTC+7).
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              id="survey-close-at"
+              name="closeAt"
+              type="datetime-local"
+              data-field-key="closeAt"
+              value={closeAtInput}
+              onChange={(e) => {
+                setCloseAtInput(e.target.value);
+                clearFieldError('closeAt');
+              }}
+              aria-invalid={Boolean(fieldErrors.closeAt)}
+              aria-describedby={
+                fieldErrors.closeAt
+                  ? 'survey-close-at-hint survey-close-at-error'
+                  : 'survey-close-at-hint'
+              }
+              className="block w-full sm:max-w-xs rounded-md border border-gray-400 px-3 py-2.5 text-base text-gray-900 focus:border-[#006B3C] focus:outline-none focus:ring-2 focus:ring-[#006B3C]"
+            />
+            {closeAtInput && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCloseAtInput('');
+                  clearFieldError('closeAt');
+                }}
+                className="px-3 py-2.5 min-h-[44px] rounded-md border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Clear close date
+              </button>
+            )}
+          </div>
+          {fieldErrors.closeAt && (
+            <p
+              id="survey-close-at-error"
+              role="alert"
+              className="text-xs text-red-700 font-medium"
+            >
+              {fieldErrors.closeAt}
             </p>
           )}
         </div>

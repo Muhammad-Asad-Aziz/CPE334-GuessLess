@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { createSurveySchema } from '../../src/schemas/surveySchema';
+import {
+  createSurveySchema,
+  eligibilitySchema,
+  updateSurveySchema,
+} from '../../src/schemas/surveySchema';
 
 describe('Survey Create / Save-Draft Schema (TEST-F02-01, AC-F02-01)', () => {
   const validBaseRequest = {
@@ -474,5 +478,80 @@ describe('Survey Create / Save-Draft Schema (TEST-F02-01, AC-F02-01)', () => {
         }
       }
     );
+  });
+
+  describe('Survey Update & Eligibility Schemas (TEST-F05-01, TEST-F05-05)', () => {
+    it('accepts partial and full updateSurveySchema payloads and empty object', () => {
+      expect(updateSurveySchema.safeParse({}).success).toBe(true);
+      expect(
+        updateSurveySchema.safeParse({
+          title: '  Updated Title  ',
+          description: 'Updated',
+          closeAt: null,
+        }).success
+      ).toBe(true);
+      expect(
+        updateSurveySchema.safeParse({
+          mode: 'ANONYMOUS',
+          maxResponses: 100,
+          closeAt: '2027-01-01T00:00:00.000Z',
+          questions: [{ type: 'RATING', text: 'Q1', required: true }],
+        }).success
+      ).toBe(true);
+    });
+
+    it('rejects invalid bounds and strict extra fields on updateSurveySchema', () => {
+      expect(updateSurveySchema.safeParse({ title: 'a'.repeat(121) }).success).toBe(false);
+      expect(
+        updateSurveySchema.safeParse({
+          questions: Array.from({ length: 31 }, (_, i) => ({
+            type: 'RATING' as const,
+            text: `Q${i + 1}`,
+          })),
+        }).success
+      ).toBe(false);
+      expect(updateSurveySchema.safeParse({ closeAt: 'not-a-date' }).success).toBe(false);
+      expect(updateSurveySchema.safeParse({ ownerId: 'spoof' }).success).toBe(false);
+      expect(updateSurveySchema.safeParse({ status: 'PUBLISHED' }).success).toBe(false);
+    });
+
+    it('validates eligibilitySchema ALL vs SELECTED and strict fields', () => {
+      const u1 = '11111111-1111-4111-8111-111111111111';
+      const u2 = '22222222-2222-4222-8222-222222222222';
+
+      expect(eligibilitySchema.safeParse({ eligibility: 'ALL' }).success).toBe(true);
+      expect(
+        eligibilitySchema.safeParse({ eligibility: 'ALL', respondentIds: [] }).success
+      ).toBe(true);
+      expect(
+        eligibilitySchema.safeParse({ eligibility: 'SELECTED', respondentIds: [u1, u2] }).success
+      ).toBe(true);
+
+      const nonEmptyAll = eligibilitySchema.safeParse({
+        eligibility: 'ALL',
+        respondentIds: [u1],
+      });
+      expect(nonEmptyAll.success).toBe(false);
+      if (!nonEmptyAll.success) {
+        expect(nonEmptyAll.error.issues.some((i) => i.path.join('.') === 'respondentIds')).toBe(
+          true
+        );
+      }
+
+      for (const badSelected of [
+        { eligibility: 'SELECTED' },
+        { eligibility: 'SELECTED', respondentIds: [] },
+        { eligibility: 'SELECTED', respondentIds: [u1, u1] },
+        { eligibility: 'SELECTED', respondentIds: ['not-a-uuid'] },
+      ]) {
+        const res = eligibilitySchema.safeParse(badSelected);
+        expect(res.success).toBe(false);
+        if (!res.success) {
+          expect(res.error.issues.some((i) => i.path.join('.') === 'respondentIds')).toBe(true);
+        }
+      }
+
+      expect(eligibilitySchema.safeParse({ eligibility: 'ALL', extra: true }).success).toBe(false);
+    });
   });
 });

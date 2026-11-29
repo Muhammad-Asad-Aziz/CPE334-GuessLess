@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Plus, BarChart3, Eye } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Plus, BarChart3, Eye, CheckCircle2 } from 'lucide-react';
 import { apiFetch, ApiClientError } from '../../lib/apiClient';
 import { Spinner } from '../../components/Spinner';
 import { EmptyState } from '../../components/EmptyState';
@@ -20,6 +20,8 @@ interface PaginationMeta {
 
 export const MySurveysPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const flashMessage = (location.state as { flashMessage?: string } | null)?.flashMessage ?? null;
   const [surveys, setSurveys] = useState<SurveyListItem[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>({ page: 1, pageSize: 20, total: 0 });
   const [page, setPage] = useState(1);
@@ -96,6 +98,17 @@ export const MySurveysPage: React.FC = () => {
           Create survey
         </Link>
       </div>
+
+      {flashMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2 rounded-md bg-[#EAF6EF] border border-[#B7DFC7] px-4 py-3 text-sm font-medium text-[#006B3C]"
+        >
+          <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
+          <span>{flashMessage}</span>
+        </div>
+      )}
 
       {error && (
         <ErrorBanner
