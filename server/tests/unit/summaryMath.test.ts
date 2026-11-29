@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { buildSummary, type SummaryQuestionInput } from '../../src/domain/summaryMath';
+import {
+  buildSummary,
+  type RawSummaryCounts,
+  type SummaryQuestionInput,
+} from '../../src/domain/summaryMath';
 
 describe('Aggregate Summary Math & Rounding (TEST-F04-01, AC-F04-01, FR-04)', () => {
   describe('single-choice percentages', () => {
@@ -226,5 +230,166 @@ describe('Aggregate Summary Math & Rounding (TEST-F04-01, AC-F04-01, FR-04)', ()
       expect(q2.mean).toBe(4.67);
       expect(q2.distribution).toEqual({ '1': 0, '2': 0, '3': 0, '4': 1, '5': 2 });
     }
+  });
+});
+
+const buildExtendedSummary = (
+  questions: SummaryQuestionInput[],
+  counts: RawSummaryCounts
+) => buildSummary(questions, counts);
+
+describe('F-06 Extended Question Summary Math (TEST-F06-05, AC-F06-05, FR-16, BR-10)', () => {
+  it('computes MULTIPLE_CHOICE counts and 1-dp half-up percentages summing > 100%', () => {
+    const questions: SummaryQuestionInput[] = [
+      {
+        id: 'q-mc',
+        position: 1,
+        text: 'Which labs helped most?',
+        type: 'MULTIPLE_CHOICE',
+        options: [
+          { id: 'o1', position: 1, text: 'Lab 5' },
+          { id: 'o2', position: 2, text: 'Lab 6' },
+          { id: 'o3', position: 3, text: 'Lab 7' },
+        ],
+      },
+    ];
+
+    const summary = buildExtendedSummary(questions, {
+      totalResponses: 2,
+      choiceByQuestionId: {
+        'q-mc': { answered: 2, optionCounts: { o1: 2, o2: 1, o3: 1 } },
+      },
+      ratingByQuestionId: {},
+    });
+
+    expect(summary.questions).toEqual([
+      {
+        questionId: 'q-mc',
+        position: 1,
+        text: 'Which labs helped most?',
+        type: 'MULTIPLE_CHOICE',
+        answered: 2,
+        options: [
+          { optionId: 'o1', text: 'Lab 5', count: 2, percent: 100.0 },
+          { optionId: 'o2', text: 'Lab 6', count: 1, percent: 50.0 },
+          { optionId: 'o3', text: 'Lab 7', count: 1, percent: 50.0 },
+        ],
+      },
+    ]);
+
+    const rounded = buildExtendedSummary(questions, {
+      totalResponses: 3,
+      choiceByQuestionId: {
+        'q-mc': { answered: 3, optionCounts: { o1: 2, o2: 2, o3: 1 } },
+      },
+      ratingByQuestionId: {},
+    });
+    const q = rounded.questions[0];
+    expect(q.type).toBe('MULTIPLE_CHOICE');
+    if (q.type === 'MULTIPLE_CHOICE') {
+      expect(q.options.map((o) => o.percent)).toEqual([66.7, 66.7, 33.3]);
+    }
+  });
+
+  it('returns percent: null for MULTIPLE_CHOICE when answered === 0', () => {
+    const questions: SummaryQuestionInput[] = [
+      {
+        id: 'q-mc-empty',
+        position: 1,
+        text: 'Unanswered multi',
+        type: 'MULTIPLE_CHOICE',
+        options: [
+          { id: 'o1', position: 1, text: 'A' },
+          { id: 'o2', position: 2, text: 'B' },
+        ],
+      },
+    ];
+
+    const summary = buildExtendedSummary(questions, {
+      totalResponses: 0,
+      choiceByQuestionId: {},
+      ratingByQuestionId: {},
+    });
+
+    expect(summary.questions).toEqual([
+      {
+        questionId: 'q-mc-empty',
+        position: 1,
+        text: 'Unanswered multi',
+        type: 'MULTIPLE_CHOICE',
+        answered: 0,
+        options: [
+          { optionId: 'o1', text: 'A', count: 0, percent: null },
+          { optionId: 'o2', text: 'B', count: 0, percent: null },
+        ],
+      },
+    ]);
+  });
+
+  it('builds FREE_TEXT summary and sorts answers alphabetically when sortFreeTextAlphabetically is true without mutating input', () => {
+    const rawAnswers = ['Zebra', 'Apple', 'Mango'];
+    const questions: SummaryQuestionInput[] = [
+      {
+        id: 'q-ft',
+        position: 1,
+        text: 'Comments?',
+        type: 'FREE_TEXT',
+      },
+      {
+        id: 'q-ft-empty',
+        position: 2,
+        text: 'Empty comments?',
+        type: 'FREE_TEXT',
+      },
+    ];
+
+    const unsorted = buildExtendedSummary(questions, {
+      totalResponses: 3,
+      choiceByQuestionId: {},
+      ratingByQuestionId: {},
+      freeTextByQuestionId: {
+        'q-ft': { answered: 3, answers: rawAnswers },
+      },
+      sortFreeTextAlphabetically: false,
+    });
+
+    expect(unsorted.questions).toEqual([
+      {
+        questionId: 'q-ft',
+        position: 1,
+        text: 'Comments?',
+        type: 'FREE_TEXT',
+        answered: 3,
+        answers: ['Zebra', 'Apple', 'Mango'],
+      },
+      {
+        questionId: 'q-ft-empty',
+        position: 2,
+        text: 'Empty comments?',
+        type: 'FREE_TEXT',
+        answered: 0,
+        answers: [],
+      },
+    ]);
+
+    const sorted = buildExtendedSummary(questions, {
+      totalResponses: 3,
+      choiceByQuestionId: {},
+      ratingByQuestionId: {},
+      freeTextByQuestionId: {
+        'q-ft': { answered: 3, answers: rawAnswers },
+      },
+      sortFreeTextAlphabetically: true,
+    });
+
+    expect(sorted.questions[0]).toEqual({
+      questionId: 'q-ft',
+      position: 1,
+      text: 'Comments?',
+      type: 'FREE_TEXT',
+      answered: 3,
+      answers: ['Apple', 'Mango', 'Zebra'],
+    });
+    expect(rawAnswers).toEqual(['Zebra', 'Apple', 'Mango']);
   });
 });

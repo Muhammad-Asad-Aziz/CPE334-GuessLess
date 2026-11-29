@@ -144,7 +144,7 @@ function mapQuestionsForCreate(questions: QuestionInput[]) {
     text: question.text,
     required: question.required,
     options:
-      question.type === 'SINGLE_CHOICE'
+      question.type === 'SINGLE_CHOICE' || question.type === 'MULTIPLE_CHOICE'
         ? {
             create: question.options.map((option, oIndex) => ({
               position: oIndex + 1,

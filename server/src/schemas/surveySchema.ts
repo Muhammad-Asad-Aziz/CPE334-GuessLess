@@ -23,6 +23,19 @@ export const singleChoiceQuestionSchema = z
   })
   .strict();
 
+export const multipleChoiceQuestionSchema = z
+  .object({
+    type: z.literal('MULTIPLE_CHOICE'),
+    text: z
+      .string()
+      .trim()
+      .min(1, 'must be between 1 and 300 characters')
+      .max(300, 'must be at most 300 characters'),
+    required: z.boolean().default(true),
+    options: z.array(optionInputSchema).max(10, 'must have at most 10 options').default([]),
+  })
+  .strict();
+
 export const ratingQuestionSchema = z
   .object({
     type: z.literal('RATING'),
@@ -40,9 +53,28 @@ export const ratingQuestionSchema = z
   })
   .strict();
 
+export const freeTextQuestionSchema = z
+  .object({
+    type: z.literal('FREE_TEXT'),
+    text: z
+      .string()
+      .trim()
+      .min(1, 'must be between 1 and 300 characters')
+      .max(300, 'must be at most 300 characters'),
+    required: z.boolean().default(true),
+    options: z
+      .array(z.unknown())
+      .max(0, 'free-text questions cannot have options')
+      .optional()
+      .default([]),
+  })
+  .strict();
+
 export const questionInputSchema = z.discriminatedUnion('type', [
   singleChoiceQuestionSchema,
+  multipleChoiceQuestionSchema,
   ratingQuestionSchema,
+  freeTextQuestionSchema,
 ]);
 
 const surveyModeSchema = z

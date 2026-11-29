@@ -56,6 +56,21 @@ async function fetchRatingAggregates(questionIds: string[]) {
   });
 }
 
+async function fetchFreeTextAnswers(questionIds: string[], isAnonymous: boolean) {
+  if (questionIds.length === 0) return [];
+  return prisma.answer.findMany({
+    where: {
+      questionId: { in: questionIds },
+      textValue: { not: null },
+    },
+    select: {
+      questionId: true,
+      textValue: true,
+    },
+    orderBy: isAnonymous ? { textValue: 'asc' } : { id: 'asc' },
+  });
+}
+
 export class SummaryService {
   /**
    * Computes aggregate summary results for an owner's published or closed survey using SQL aggregates.
@@ -137,9 +152,10 @@ export class SummaryService {
     const choiceOptionIds: string[] = [];
     const optionToQuestionId = new Map<string, string>();
     const ratingQuestionIds: string[] = [];
+    const freeTextQuestionIds: string[] = [];
 
     for (const q of survey.questions) {
-      if (q.type === 'SINGLE_CHOICE') {
+      if (q.type === 'SINGLE_CHOICE' || q.type === 'MULTIPLE_CHOICE') {
         choiceQuestionIds.push(q.id);
         for (const opt of q.options) {
           choiceOptionIds.push(opt.id);
@@ -149,7 +165,7 @@ export class SummaryService {
           id: q.id,
           position: q.position,
           text: q.text,
-          type: 'SINGLE_CHOICE',
+          type: q.type,
           options: q.options,
         });
       } else if (q.type === 'RATING') {
@@ -160,14 +176,24 @@ export class SummaryService {
           text: q.text,
           type: 'RATING',
         });
+      } else if (q.type === 'FREE_TEXT') {
+        freeTextQuestionIds.push(q.id);
+        summaryQuestions.push({
+          id: q.id,
+          position: q.position,
+          text: q.text,
+          type: 'FREE_TEXT',
+        });
       }
     }
 
-    const [choiceAnswerCounts, choiceOptionCounts, ratingGroups] =
+    const isAnonymous = survey.mode === 'ANONYMOUS';
+    const [choiceAnswerCounts, choiceOptionCounts, ratingGroups, freeTextRows] =
       await Promise.all([
         fetchChoiceAnswerCounts(choiceQuestionIds),
         fetchChoiceOptionCounts(choiceOptionIds),
         fetchRatingAggregates(ratingQuestionIds),
+        fetchFreeTextAnswers(freeTextQuestionIds, isAnonymous),
       ]);
 
     const choiceByQuestionId: Record<
@@ -208,10 +234,24 @@ export class SummaryService {
       entry.distribution[bucket] = (entry.distribution[bucket] ?? 0) + row._count._all;
     }
 
+    const freeTextByQuestionId: Record<string, { answered: number; answers: string[] }> = {};
+    for (const qId of freeTextQuestionIds) {
+      freeTextByQuestionId[qId] = { answered: 0, answers: [] };
+    }
+    for (const row of freeTextRows) {
+      if (row.textValue === null) continue;
+      const entry = freeTextByQuestionId[row.questionId];
+      if (!entry) continue;
+      entry.answered += 1;
+      entry.answers.push(row.textValue);
+    }
+
     const computed = buildSummary(summaryQuestions, {
       totalResponses,
       choiceByQuestionId,
       ratingByQuestionId,
+      freeTextByQuestionId,
+      sortFreeTextAlphabetically: isAnonymous,
     });
 
     const visibility = applyAnonymousSuppression(

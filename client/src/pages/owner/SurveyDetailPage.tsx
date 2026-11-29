@@ -10,7 +10,9 @@ import {
   displaySurveyTitle,
   formatBangkokDateTime,
   IDENTIFIED_MODE_NOTICE,
+  isChoiceQuestionType,
   MODE_BADGE_STYLES,
+  QUESTION_TYPE_LABELS,
   STATUS_BADGE_STYLES,
   type SurveyDetail,
 } from './ownerUtils';
@@ -491,7 +493,7 @@ export const SurveyDetailPage: React.FC = () => {
                   </h3>
                   <div className="flex items-center gap-2 shrink-0 text-xs">
                     <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-700 font-medium">
-                      {question.type === 'SINGLE_CHOICE' ? 'Single choice' : 'Rating 1–5'}
+                      {QUESTION_TYPE_LABELS[question.type]}
                     </span>
                     <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-700">
                       {question.required ? 'Required' : 'Optional'}
@@ -499,7 +501,7 @@ export const SurveyDetailPage: React.FC = () => {
                   </div>
                 </div>
 
-                {question.type === 'SINGLE_CHOICE' ? (
+                {isChoiceQuestionType(question.type) ? (
                   question.options.length === 0 ? (
                     <p className="text-xs text-amber-800">No options defined yet.</p>
                   ) : (
@@ -511,6 +513,8 @@ export const SurveyDetailPage: React.FC = () => {
                       ))}
                     </ol>
                   )
+                ) : question.type === 'FREE_TEXT' ? (
+                  <p className="text-xs text-gray-500">Free text (up to 1,000 characters)</p>
                 ) : (
                   <p className="text-xs text-gray-500">Scale: 1 to 5</p>
                 )}

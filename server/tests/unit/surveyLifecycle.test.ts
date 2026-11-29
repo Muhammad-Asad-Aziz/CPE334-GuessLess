@@ -278,4 +278,63 @@ describe('Survey Lifecycle Domain Rules', () => {
       expect(checkSurveyChange('CLOSED', 'CHANGE_ELIGIBILITY')).toBe('INVALID_STATE_TRANSITION');
     });
   });
+
+  describe('F-06 Extended Question Types publishChecks (TEST-F06-01, AC-F06-01, BR-04)', () => {
+    it('fails when MULTIPLE_CHOICE has 0 or 1 option on questions[i].options', () => {
+      const zeroFail = publishChecks({
+        title: 'Multi Choice Draft',
+        questions: [{ type: 'MULTIPLE_CHOICE', options: [] }],
+      });
+      expect(zeroFail).toEqual([
+        {
+          field: 'questions[0].options',
+          issue: 'a choice question needs at least 2 options to publish',
+        },
+      ]);
+
+      const oneFail = publishChecks({
+        title: 'Multi Choice Draft',
+        questions: [{ type: 'MULTIPLE_CHOICE', options: [{ text: 'Only one' }] }],
+      });
+      expect(oneFail).toEqual([
+        {
+          field: 'questions[0].options',
+          issue: 'a choice question needs at least 2 options to publish',
+        },
+      ]);
+    });
+
+    it('passes when MULTIPLE_CHOICE has 2 or 10 options and FREE_TEXT has 0 options', () => {
+      expect(
+        publishChecks({
+          title: 'Complete Extended Survey',
+          questions: [
+            {
+              type: 'MULTIPLE_CHOICE',
+              options: [{ text: 'Lab 5' }, { text: 'Lab 6' }],
+            },
+            {
+              type: 'FREE_TEXT',
+              options: [],
+            },
+          ],
+        })
+      ).toEqual([]);
+
+      expect(
+        publishChecks({
+          title: 'Max Options Multi Choice',
+          questions: [
+            {
+              type: 'MULTIPLE_CHOICE',
+              options: Array.from({ length: 10 }, (_, idx) => ({ text: `Opt ${idx + 1}` })),
+            },
+            {
+              type: 'FREE_TEXT',
+            },
+          ],
+        })
+      ).toEqual([]);
+    });
+  });
 });
