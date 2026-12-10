@@ -1,3 +1,4 @@
+import type { Server } from 'http';
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { Express } from 'express';
 import request from 'supertest';
@@ -198,6 +199,89 @@ describe('TEST-NFR-11: Login Throttling per Client IP (SR-06, AC-SR06-01, NFR-11
       expect(typeof okRes.body.data.token).toBe('string');
     }
   });
+
+  it(
+    'allows 15 concurrent valid logins from one IP while still throttling 10 failed + 11th from another IP',
+    async () => {
+      await createUser({
+        email: 'concurrent-valid@example.edu',
+        password: 'ValidPassword123!',
+        role: 'RESPONDENT',
+      });
+
+      const ipConcurrent = '203.0.113.40';
+      const ipAbuser = '203.0.113.41';
+
+      const server = await new Promise<Server>((resolve) => {
+        const s = testApp.listen(0, '127.0.0.1', () => resolve(s));
+      });
+
+      try {
+        const concurrentResponses = await Promise.all(
+          Array.from({ length: 15 }, () =>
+            request(server)
+              .post('/api/v1/auth/login')
+              .set('X-Forwarded-For', ipConcurrent)
+              .send({
+                email: 'concurrent-valid@example.edu',
+                password: 'ValidPassword123!',
+              })
+          )
+        );
+
+        expect(concurrentResponses.map((r) => r.status)).toEqual(Array(15).fill(200));
+        for (const res of concurrentResponses) {
+          expect(typeof res.body.data?.token).toBe('string');
+        }
+
+        for (let i = 0; i < 10; i++) {
+          const payload =
+            i < 8
+              ? { email: 'concurrent-valid@example.edu', password: `WrongPassword${i}!` }
+              : { email: 'not-an-email', password: '' };
+
+          const failRes = await request(server)
+            .post('/api/v1/auth/login')
+            .set('X-Forwarded-For', ipAbuser)
+            .send(payload);
+
+          if (i < 8) {
+            expect(failRes.status).toBe(401);
+            expect(failRes.body.error.code).toBe('INVALID_CREDENTIALS');
+          } else {
+            expect(failRes.status).toBe(400);
+            expect(failRes.body.error.code).toBe('VALIDATION_ERROR');
+          }
+        }
+
+        const throttledRes = await request(server)
+          .post('/api/v1/auth/login')
+          .set('X-Forwarded-For', ipAbuser)
+          .send({
+            email: 'concurrent-valid@example.edu',
+            password: 'ValidPassword123!',
+          });
+
+        expect(throttledRes.status).toBe(429);
+        expect(throttledRes.body.error).toEqual({
+          code: 'RATE_LIMITED',
+          message: 'Too many failed login attempts. Please try again later.',
+          requestId: expect.any(String),
+        });
+        expect(throttledRes.body.data).toBeUndefined();
+        expect(throttledRes.headers['x-request-id']).toBe(throttledRes.body.error.requestId);
+        expect(throttledRes.headers['retry-after']).toBeDefined();
+        expect(
+          throttledRes.headers['ratelimit-limit'] ?? throttledRes.headers['ratelimit']
+        ).toBeDefined();
+      } finally {
+        await new Promise<void>((resolve, reject) =>
+          server.close((err) => (err ? reject(err) : resolve()))
+        );
+      }
+    },
+    15000
+  );
 
   it('preserves default production throttling config values (10 attempts per 60 seconds)', () => {
     const config = loadConfig({
