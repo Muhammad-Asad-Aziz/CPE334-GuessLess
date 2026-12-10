@@ -23,6 +23,8 @@ export async function seed() {
     { email: 'resp1@example.edu', displayName: 'Respondent One', role: Role.RESPONDENT },
     { email: 'resp2@example.edu', displayName: 'Respondent Two', role: Role.RESPONDENT },
     { email: 'resp3@example.edu', displayName: 'Respondent Three', role: Role.RESPONDENT },
+    { email: 'resp4@example.edu', displayName: 'Respondent Four', role: Role.RESPONDENT },
+    { email: 'resp5@example.edu', displayName: 'Respondent Five', role: Role.RESPONDENT },
     { email: 'admin1@example.edu', displayName: 'Admin One', role: Role.ADMIN },
   ];
 
