@@ -87,7 +87,7 @@ export class AuthService {
 
   static async logout(token: string): Promise<void> {
     const config = getConfig();
-    let decoded: any;
+    let decoded: string | jwt.JwtPayload;
 
     try {
       decoded = jwt.verify(token, config.JWT_SECRET, { algorithms: ['HS256'] });
@@ -95,7 +95,13 @@ export class AuthService {
       throw new UnauthenticatedError();
     }
 
-    if (!decoded || !decoded.jti || typeof decoded.exp !== 'number') {
+    if (
+      typeof decoded !== 'object' ||
+      decoded === null ||
+      typeof decoded.jti !== 'string' ||
+      !decoded.jti ||
+      typeof decoded.exp !== 'number'
+    ) {
       throw new UnauthenticatedError();
     }
 

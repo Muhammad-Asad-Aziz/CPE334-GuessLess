@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { Writable } from 'stream';
 import request from 'supertest';
 import bcrypt from 'bcrypt';
-import { app } from '../../src/app';
+import { app, createApp } from '../../src/app';
+import { createLogger } from '../../src/lib/logger';
 import { prisma } from '../../src/lib/prisma';
 import { clearDatabase } from '../helpers/db';
 import { createUser } from '../helpers/factories';
@@ -109,5 +111,83 @@ describe('TEST-NFR-02: Password Protection & Zero-Leak Security (SR-05, NFR-02)'
     const hash = await bcrypt.hash(rawPassword, 12);
     // $2b$12$...
     expect(hash.startsWith('$2b$12$') || hash.startsWith('$2a$12$')).toBe(true);
+  });
+
+  it('(e) captures real runtime Pino log output in memory and leaks zero plaintext passwords or bcrypt hashes during valid and invalid logins', async () => {
+    const rawPassword = 'LogSinkSecret!2026';
+    const wrongPassword = 'WrongSinkSecret!2026';
+    const user = await createUser({
+      email: 'log-sink@example.edu',
+      password: rawPassword,
+    });
+
+    const userFromDb = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { passwordHash: true },
+    });
+    expect(userFromDb).not.toBeNull();
+
+    const chunks: string[] = [];
+    const memoryStream = new Writable({
+      write(chunk, _encoding, callback) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk));
+        callback();
+      },
+    });
+
+    const testLogger = createLogger({ level: 'info', destination: memoryStream });
+    const loggedApp = createApp({ logger: testLogger });
+
+    const validRes = await request(loggedApp)
+      .post('/api/v1/auth/login')
+      .send({ email: 'log-sink@example.edu', password: rawPassword });
+    expect(validRes.status).toBe(200);
+
+    const invalidRes = await request(loggedApp)
+      .post('/api/v1/auth/login')
+      .send({ email: 'log-sink@example.edu', password: wrongPassword });
+    expect(invalidRes.status).toBe(401);
+
+    testLogger.info(
+      {
+        password: rawPassword,
+        passwordHash: userFromDb!.passwordHash,
+        req: { headers: { authorization: 'Bearer secret-jwt-token' } },
+      },
+      'redaction verification'
+    );
+
+    const combinedLogs = chunks.join('');
+    const parsedEntries = combinedLogs
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            req?: { url?: string };
+            res?: { statusCode?: number };
+            msg?: string;
+          }
+      );
+
+    expect(parsedEntries.length).toBeGreaterThanOrEqual(3);
+    expect(
+      parsedEntries.some(
+        (entry) => entry.req?.url === '/api/v1/auth/login' && entry.res?.statusCode === 200
+      )
+    ).toBe(true);
+    expect(
+      parsedEntries.some(
+        (entry) => entry.req?.url === '/api/v1/auth/login' && entry.res?.statusCode === 401
+      )
+    ).toBe(true);
+
+    expect(combinedLogs).toContain('[REDACTED]');
+    expect(combinedLogs).not.toContain(rawPassword);
+    expect(combinedLogs).not.toContain(wrongPassword);
+    expect(combinedLogs).not.toContain(userFromDb!.passwordHash);
+    expect(combinedLogs).not.toContain('secret-jwt-token');
+    expect(combinedLogs).not.toMatch(/\$2[aby]\$\d{2}\$/);
   });
 });

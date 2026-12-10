@@ -40,7 +40,9 @@ responsesRouter.post(
       }
 
       // Allow injecting test answer writer hook via app.locals for rollback testing
-      const testAnswerWriter = (req.app.locals as any).testAnswerWriter;
+      const testAnswerWriter = (
+        req.app.locals as { testAnswerWriter?: Parameters<typeof responseService.submitResponse>[3] }
+      ).testAnswerWriter;
       const result = await responseService.submitResponse(
         id,
         req.user!.id,

@@ -10,12 +10,12 @@ export function validate(schema: ZodSchema, part: RequestPart = 'body') {
       const parsed = schema.parse(req[part]);
       req[part] = parsed;
       next();
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (err instanceof ZodError) {
         const details: ErrorDetail[] = [];
         for (const issue of err.issues) {
-          if (issue.code === 'unrecognized_keys' && (issue as any).keys) {
-            for (const key of (issue as any).keys) {
+          if (issue.code === 'unrecognized_keys') {
+            for (const key of issue.keys) {
               details.push({
                 field: key,
                 issue: 'is not an allowed field',

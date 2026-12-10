@@ -30,7 +30,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     }
 
     const config = getConfig();
-    let decoded: any;
+    let decoded: string | jwt.JwtPayload;
 
     try {
       decoded = jwt.verify(token, config.JWT_SECRET, { algorithms: ['HS256'] });
@@ -38,7 +38,14 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
       throw new UnauthenticatedError();
     }
 
-    if (!decoded || !decoded.sub || !decoded.jti) {
+    if (
+      typeof decoded !== 'object' ||
+      decoded === null ||
+      typeof decoded.sub !== 'string' ||
+      !decoded.sub ||
+      typeof decoded.jti !== 'string' ||
+      !decoded.jti
+    ) {
       throw new UnauthenticatedError();
     }
 
