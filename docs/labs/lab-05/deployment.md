@@ -39,7 +39,7 @@ All settings are read from environment variables and validated at startup by `se
 | `ANON_MIN_RESPONSES` | Small-group suppression threshold (`BR-11`) | No | `.env` (`5`) | Cloud Run env var (`5`) |
 | `LOGIN_RATE_MAX_FAILED` | Login throttling max failed attempts (Sprint 3) | No | `.env` (`10`) | Cloud Run env var (`10`) |
 | `LOGIN_RATE_WINDOW_SECONDS` | Login throttling window in seconds (Sprint 3) | No | `.env` (`60`) | Cloud Run env var (`60`) |
-| `SEED_PASSWORD` | Password applied to seeded demo accounts (`owner1`, `owner2`, `resp1`–`resp3`, `admin1`) | **Yes** | `.env` | Secret Manager: `s40fcb4ce-demo-password:latest` *(migration job only)* |
+| `SEED_PASSWORD` | Password applied to seeded demo accounts (`owner1`, `owner2`, `resp1`–`resp5`, `admin1`) | **Yes** | `.env` | Secret Manager: `s40fcb4ce-demo-password:latest` *(migration job only)* |
 | `APP_VERSION` | Deployed Git commit SHA returned by `/api/v1/health` | No | `.env` (`dev`) | Baked into Docker image via `--build-arg APP_VERSION=<40-char-SHA>` |
 | `LOG_LEVEL` | Pino log verbosity (`info`) | No | `.env` (`info`) | Cloud Run env var (`info`) |
 

@@ -139,13 +139,15 @@ test.describe('F-09 System Administrator Account Governance E2E', () => {
     expect(usersApiBodyText).not.toContain('passwordHash');
     expect(usersApiBodyText).not.toMatch(/\$2[aby]\$\d{2}\$/);
 
-    // Verify all 6 seeded accounts appear in the visible table/cards
+    // Verify all 8 seeded accounts appear in the visible table/cards
     const seededEmails = [
       'owner1@example.edu',
       'owner2@example.edu',
       'resp1@example.edu',
       'resp2@example.edu',
       'resp3@example.edu',
+      'resp4@example.edu',
+      'resp5@example.edu',
       'admin1@example.edu',
     ];
     for (const email of seededEmails) {
