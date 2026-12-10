@@ -94,7 +94,7 @@ export class InternalError extends AppError {
  * Maps known Prisma errors (e.g. P2002 unique constraint) to domain AppErrors.
  */
 export function mapPrismaError(err: unknown): Error {
-  if (err && typeof err === 'object' && 'code' in err && (err as any).code === 'P2002') {
+  if (err && typeof err === 'object' && 'code' in err && (err as { code?: unknown }).code === 'P2002') {
     return new DuplicateResponseError('You have already submitted a response for this survey.');
   }
 

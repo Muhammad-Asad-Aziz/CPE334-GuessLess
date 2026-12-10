@@ -20,7 +20,7 @@ export const myResponsesRouter = Router();
 // GET /api/v1/my-responses (FR-09)
 const handleListMyResponses = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { page, pageSize } = req.query as any;
+    const { page, pageSize } = req.query as unknown as { page: number; pageSize: number };
     const result = await responseService.listMyResponses(req.user!.id, { page, pageSize });
     res.status(200).json(result);
   } catch (err) {

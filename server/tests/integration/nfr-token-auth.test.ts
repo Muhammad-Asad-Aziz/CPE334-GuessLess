@@ -9,7 +9,7 @@ import { createUser, createSurveyWithQuestions, createResponse } from '../helper
 import { PROTECTED_ROUTES, PUBLIC_ROUTES, assertRoutesComplete } from '../helpers/routes';
 import { getConfig } from '../../src/config/index';
 
-describe('TEST-NFR-03: Token Authentication Sweep Across 20 Protected Endpoints (NFR-03, SDS 6)', () => {
+describe('TEST-NFR-03: Token Authentication Sweep Across 23 Protected Endpoints (NFR-03, SDS 6)', () => {
   const config = getConfig();
   let surveyId: string;
   let responseId: string;
@@ -126,7 +126,7 @@ describe('TEST-NFR-03: Token Authentication Sweep Across 20 Protected Endpoints 
     });
   });
 
-  describe('Sweep of 20 Protected Endpoints across 5 Invalid Token States (100 requests)', () => {
+  describe('Sweep of 23 Protected Endpoints across 5 Invalid Token States (115 requests)', () => {
     const invalidTokenCases = [
       {
         name: 'missing Authorization header',

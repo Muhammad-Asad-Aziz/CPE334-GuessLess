@@ -146,7 +146,7 @@ describe('TEST-F01-05 & TEST-NFR-05: Complete RBAC Matrix & Strict Body Guard (B
     });
   });
 
-  describe('Complete Table-Driven RBAC Matrix Across All 20 Protected Routes (TEST-NFR-05)', () => {
+  describe('Complete Table-Driven RBAC Matrix Across All 23 Protected Routes (TEST-NFR-05)', () => {
     const ALL_ROLES: Role[] = ['RESPONDENT', 'SURVEY_OWNER', 'ADMIN'];
 
     const tokenByRole: Record<Role, () => string> = {

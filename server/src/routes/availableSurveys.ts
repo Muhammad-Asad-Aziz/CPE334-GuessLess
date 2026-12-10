@@ -25,7 +25,7 @@ availableSurveysRouter.get(
   validate(paginationSchema, 'query'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { page, pageSize } = req.query as any;
+      const { page, pageSize } = req.query as unknown as { page: number; pageSize: number };
       const result = await responseService.browseAvailable(req.user!.id, { page, pageSize });
       res.status(200).json(result);
     } catch (err) {

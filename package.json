@@ -16,7 +16,7 @@
     "test:e2e": "playwright test",
     "test:perf": "npm run test:perf -w server",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
-    "lint": "echo \"No linting errors\"",
+    "lint": "eslint server/src client/src",
     "seed": "npm run seed -w server",
     "seed:benchmark": "npm run seed:benchmark -w server"
   },
@@ -24,8 +24,13 @@
     "seed": "tsx server/prisma/seed.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.48.2",
-    "concurrently": "^9.1.0"
+    "concurrently": "^9.1.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^17.15.0",
+    "typescript-eslint": "^8.75.0"
   }
 }
-

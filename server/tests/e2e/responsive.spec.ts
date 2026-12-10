@@ -190,7 +190,7 @@ test.describe('TEST-NFR-04 Responsive UI & Screenshots (360 / 768 / 1280 px)', (
     await prisma.$disconnect();
   });
 
-  test('verifies zero horizontal overflow, zero overlapping controls, and captures all 7 Sprint 1 screens', async ({
+  test('verifies zero horizontal overflow, zero overlapping controls, and captures all Sprint 1-3 screens', async ({
     page,
   }, testInfo) => {
     const viewport = page.viewportSize();
@@ -272,7 +272,7 @@ test.describe('TEST-NFR-04 Responsive UI & Screenshots (360 / 768 / 1280 px)', (
       const dayDate = new Date(`${calendarDay(submittedAt)}T00:00:00.000Z`);
       const closedQ1 = sClosed!.questions[0];
 
-      await prisma.$transaction(async (tx) => {
+      const createdClosedResp = await prisma.$transaction(async (tx) => {
         await tx.participation.create({
           data: {
             surveyId: sClosed!.id,
@@ -280,7 +280,7 @@ test.describe('TEST-NFR-04 Responsive UI & Screenshots (360 / 768 / 1280 px)', (
             participatedDay: dayDate,
           },
         });
-        await tx.response.create({
+        return tx.response.create({
           data: {
             surveyId: sClosed!.id,
             mode: 'IDENTIFIED',
@@ -298,6 +298,7 @@ test.describe('TEST-NFR-04 Responsive UI & Screenshots (360 / 768 / 1280 px)', (
               ],
             },
           },
+          select: { id: true },
         });
       });
 
@@ -306,9 +307,20 @@ test.describe('TEST-NFR-04 Responsive UI & Screenshots (360 / 768 / 1280 px)', (
       await expect(page.locator('body')).toContainText(sClosed!.title);
       await assertResponsiveLayoutAndCapture(page, width, '04-my-responses');
 
-      // 5. /my-surveys/new (Seeded Survey Owner: owner1)
+      // 4b. /my-responses/{S-CLOSED} (Respondent submission detail)
+      await page.goto(`/my-responses/${sClosed!.id}`);
+      await expect(page.locator('h1')).toContainText(sClosed!.title);
+      await expect(page.locator('body')).toContainText('Recorded Answers');
+      await assertResponsiveLayoutAndCapture(page, width, '04b-my-responses-detail');
+
+      // 5a. /my-surveys (Seeded Survey Owner: owner1)
       await logoutViaStorage(page);
       await loginViaUi(page, 'owner1@example.edu', /\/my-surveys$/);
+      await expect(page.locator('h1')).toContainText('My Surveys');
+      await expect(page.locator('body')).toContainText(sPub!.title);
+      await assertResponsiveLayoutAndCapture(page, width, '05a-my-surveys-list');
+
+      // 5. /my-surveys/new (Seeded Survey Owner: owner1)
       await page.goto('/my-surveys/new');
       await expect(page.locator('h1')).toContainText('Create Survey');
       await page.getByRole('button', { name: 'Add question' }).click();
@@ -327,6 +339,37 @@ test.describe('TEST-NFR-04 Responsive UI & Screenshots (360 / 768 / 1280 px)', (
       await expect(page.locator('h1')).toContainText(sPub!.title);
       await expect(page.locator('body')).toContainText('Total responses:');
       await assertResponsiveLayoutAndCapture(page, width, '07-my-surveys-summary');
+
+      // 8. /my-surveys/{S-DRAFT}/edit (Sprint 2 F-05 Edit Survey)
+      await page.goto(`/my-surveys/${sDraft!.id}/edit`);
+      await expect(page.locator('h1')).toContainText('Edit Survey');
+      await expect(page.locator('#edit-survey-title')).toHaveValue(sDraft!.title);
+      await assertResponsiveLayoutAndCapture(page, width, '08-my-surveys-edit');
+
+      // 9. /my-surveys/{S-DRAFT}/eligibility (Sprint 2 F-05 Eligibility)
+      await page.goto(`/my-surveys/${sDraft!.id}/eligibility`);
+      await expect(page.locator('h1')).toContainText('Manage Eligibility');
+      await page.getByLabel('Selected respondents').check();
+      await assertResponsiveLayoutAndCapture(page, width, '09-my-surveys-eligibility');
+
+      // 10. /my-surveys/{S-CLOSED}/responses (Sprint 3 F-08 Individual Responses)
+      await page.goto(`/my-surveys/${sClosed!.id}/responses`);
+      await expect(page.locator('h1')).toContainText('Individual Responses');
+      await expect(page.locator('body')).toContainText('Responsive Check Resp');
+      await assertResponsiveLayoutAndCapture(page, width, '10-my-surveys-responses');
+
+      // 11. /my-surveys/{S-CLOSED}/responses/{id} (Sprint 3 F-08 Individual Response Detail)
+      await page.goto(`/my-surveys/${sClosed!.id}/responses/${createdClosedResp.id}`);
+      await expect(page.locator('h1')).toContainText('Responsive Check Resp');
+      await expect(page.locator('body')).toContainText('Submitted Answers');
+      await assertResponsiveLayoutAndCapture(page, width, '11-my-surveys-response-detail');
+
+      // 12. /admin/users (Sprint 3 F-09 System Administrator User Accounts)
+      await logoutViaStorage(page);
+      await loginViaUi(page, 'admin1@example.edu', /\/admin\/users$/);
+      await expect(page.locator('h1')).toContainText('User Accounts');
+      await expect(page.locator('body')).toContainText('owner1@example.edu');
+      await assertResponsiveLayoutAndCapture(page, width, '12-admin-users');
     } finally {
       const tempResponses = await prisma.response.findMany({
         where: { respondentId: tempResp.id },

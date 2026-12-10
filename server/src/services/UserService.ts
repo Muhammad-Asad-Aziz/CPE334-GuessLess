@@ -100,8 +100,8 @@ export class UserService {
       });
 
       return toUserSummary(updated);
-    } catch (err: any) {
-      if (err && typeof err === 'object' && err.code === 'P2025') {
+    } catch (err: unknown) {
+      if (err && typeof err === 'object' && 'code' in err && (err as { code?: unknown }).code === 'P2025') {
         throw new NotFoundError('User not found.');
       }
       throw err;
