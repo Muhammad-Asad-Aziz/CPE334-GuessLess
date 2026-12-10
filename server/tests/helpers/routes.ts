@@ -149,6 +149,27 @@ export const PROTECTED_ROUTES: RouteSpec[] = [
     allowedRoles: ['ADMIN'],
     description: 'Enable or disable a user account (Administrator)',
   },
+  {
+    id: 21,
+    method: 'GET',
+    path: '/api/v1/surveys/:id/responses',
+    allowedRoles: ['SURVEY_OWNER'],
+    description: 'List individual responses for own identified survey',
+  },
+  {
+    id: 22,
+    method: 'GET',
+    path: '/api/v1/surveys/:id/responses/:responseId',
+    allowedRoles: ['SURVEY_OWNER'],
+    description: 'Get individual response detail for own identified survey',
+  },
+  {
+    id: 23,
+    method: 'GET',
+    path: '/api/v1/surveys/:id/export',
+    allowedRoles: ['SURVEY_OWNER'],
+    description: 'Export survey summary or individual responses as CSV',
+  },
 ];
 
 export const PUBLIC_ROUTES = [

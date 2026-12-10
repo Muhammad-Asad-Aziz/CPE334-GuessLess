@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseBangkokDateRange } from '../domain/calendarDay';
 
 export const optionInputSchema = z
   .object({
@@ -227,3 +228,76 @@ export const emptyBodySchema = z.preprocess(
 );
 
 export type ListSurveysQuery = z.infer<typeof listSurveysQuerySchema>;
+
+export const surveyResponseIdParamsSchema = z.object({
+  id: z.string().uuid('must be a valid UUID'),
+  responseId: z.string().uuid('must be a valid UUID'),
+});
+
+export const listSurveyResponsesQuerySchema = z
+  .object({
+    page: coercePositiveInt(1, 'page'),
+    pageSize: z.preprocess(
+      (val) => {
+        if (val === undefined) return 20;
+        if (typeof val !== 'string' || val.trim() === '') return NaN;
+        return Number(val);
+      },
+      z
+        .number({ invalid_type_error: 'pageSize must be an integer' })
+        .int('pageSize must be an integer')
+        .min(1, 'pageSize must be at least 1')
+        .max(100, 'pageSize must be at most 100')
+    ),
+  })
+  .strict();
+
+export const summaryQuerySchema = z
+  .object({
+    from: z.string().optional(),
+    to: z.string().optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    const parsed = parseBangkokDateRange({ from: data.from, to: data.to });
+    if (!parsed.ok) {
+      for (const err of parsed.errors) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [err.field],
+          message: err.issue,
+        });
+      }
+    }
+  });
+
+export const exportQuerySchema = z
+  .object({
+    format: z.literal('csv', {
+      errorMap: () => ({ message: 'must be csv' }),
+    }),
+    scope: z
+      .enum(['summary', 'responses'], {
+        errorMap: () => ({ message: 'must be summary or responses' }),
+      })
+      .default('summary'),
+    from: z.string().optional(),
+    to: z.string().optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    const parsed = parseBangkokDateRange({ from: data.from, to: data.to });
+    if (!parsed.ok) {
+      for (const err of parsed.errors) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [err.field],
+          message: err.issue,
+        });
+      }
+    }
+  });
+
+export type ListSurveyResponsesQuery = z.infer<typeof listSurveyResponsesQuerySchema>;
+export type SummaryQuery = z.infer<typeof summaryQuerySchema>;
+export type ExportQuery = z.infer<typeof exportQuerySchema>;

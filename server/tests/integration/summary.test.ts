@@ -91,18 +91,35 @@ describe('F-04 Aggregate Survey Results Summary Integration Tests', () => {
       const [optLight, optRight, optHeavy] = q1.options;
 
       // Seed 3 responses directly via factory: Q1 = About right, About right, Too heavy; Q2 = 4, 5, 5
-      await createResponse(survey.id, resp1.id, [
-        { questionId: q1.id, optionId: optRight.id },
-        { questionId: q2.id, ratingValue: 4 },
-      ]);
-      await createResponse(survey.id, resp2.id, [
-        { questionId: q1.id, optionId: optRight.id },
-        { questionId: q2.id, ratingValue: 5 },
-      ]);
-      await createResponse(survey.id, resp3.id, [
-        { questionId: q1.id, optionId: optHeavy.id },
-        { questionId: q2.id, ratingValue: 5 },
-      ]);
+      const submittedAt = new Date();
+      const expectedDay = calendarDay(submittedAt);
+      await createResponse(
+        survey.id,
+        resp1.id,
+        [
+          { questionId: q1.id, optionId: optRight.id },
+          { questionId: q2.id, ratingValue: 4 },
+        ],
+        submittedAt
+      );
+      await createResponse(
+        survey.id,
+        resp2.id,
+        [
+          { questionId: q1.id, optionId: optRight.id },
+          { questionId: q2.id, ratingValue: 5 },
+        ],
+        submittedAt
+      );
+      await createResponse(
+        survey.id,
+        resp3.id,
+        [
+          { questionId: q1.id, optionId: optHeavy.id },
+          { questionId: q2.id, ratingValue: 5 },
+        ],
+        submittedAt
+      );
 
       const ownerToken = await loginAs(owner1.email);
 
@@ -123,6 +140,8 @@ describe('F-04 Aggregate Survey Results Summary Integration Tests', () => {
         maxResponses: null,
         suppressed: false,
         suppressionReason: null,
+        countsOnly: false,
+        dailyCounts: [{ day: expectedDay, count: 3 }],
         questions: [
           {
             questionId: q1.id,
@@ -220,6 +239,8 @@ describe('F-04 Aggregate Survey Results Summary Integration Tests', () => {
         maxResponses: null,
         suppressed: false,
         suppressionReason: null,
+        countsOnly: false,
+        dailyCounts: [],
         questions: [
           {
             questionId: emptySurvey.questions[0].id,
@@ -577,6 +598,15 @@ describe('F-04 Aggregate Survey Results Summary Integration Tests', () => {
         .get(`/api/v1/surveys/${cappedSurvey.id}/summary`)
         .set('Authorization', `Bearer ${owner1Token}`);
 
+      const dayCountsMap = new Map<string, number>();
+      for (const ts of [sub1.body.data.submittedAt, sub2.body.data.submittedAt]) {
+        const day = calendarDay(new Date(ts));
+        dayCountsMap.set(day, (dayCountsMap.get(day) ?? 0) + 1);
+      }
+      const expectedQuotaDailyCounts = Array.from(dayCountsMap.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([day, count]) => ({ day, count }));
+
       expect(summaryRes.status).toBe(200);
       expect(summaryRes.body.data).toEqual({
         surveyId: cappedSurvey.id,
@@ -587,6 +617,8 @@ describe('F-04 Aggregate Survey Results Summary Integration Tests', () => {
         maxResponses: 2,
         suppressed: false,
         suppressionReason: null,
+        countsOnly: false,
+        dailyCounts: expectedQuotaDailyCounts,
         questions: [
           {
             questionId: q1.id,

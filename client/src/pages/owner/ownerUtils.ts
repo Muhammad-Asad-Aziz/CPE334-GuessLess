@@ -102,6 +102,11 @@ export type SummaryQuestionItem =
 
 export type SuppressionReason = 'SURVEY_OPEN' | 'BELOW_THRESHOLD' | null;
 
+export interface DailyCountItem {
+  day: string;
+  count: number;
+}
+
 export interface SurveySummaryData {
   surveyId: string;
   title: string;
@@ -111,7 +116,33 @@ export interface SurveySummaryData {
   maxResponses: number | null;
   suppressed: boolean;
   suppressionReason: SuppressionReason;
+  countsOnly: boolean;
+  dailyCounts: DailyCountItem[];
   questions: SummaryQuestionItem[];
+}
+
+export interface IndividualResponseListItem {
+  responseId: string;
+  respondentDisplayName: string;
+  submittedAt: string | null;
+}
+
+export interface IndividualResponseAnswerItem {
+  questionId: string;
+  position: number;
+  text: string;
+  type: QuestionType;
+  selectedOptions: Array<{ id: string; text: string }>;
+  rating: number | null;
+  textValue: string | null;
+}
+
+export interface IndividualResponseDetail {
+  responseId: string;
+  surveyId: string;
+  respondentDisplayName: string;
+  submittedAt: string | null;
+  answers: IndividualResponseAnswerItem[];
 }
 
 export const IDENTIFIED_MODE_NOTICE =
