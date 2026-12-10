@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { describe, it, expect } from 'vitest';
-import { applyAnonymousSuppression } from '../../src/domain/suppression';
+import { applyAnonymousSuppression, type DailyCountItem } from '../../src/domain/suppression';
 
 const sampleQuestions = [
   { questionId: 'q1', position: 1, text: 'Rate clarity' },
@@ -26,6 +26,8 @@ describe('Anonymous Suppression Pure Domain Rules (BR-11, BR-14)', () => {
         expect(result).toEqual({
           suppressed: true,
           suppressionReason: 'SURVEY_OPEN',
+          countsOnly: false,
+          dailyCounts: [],
           questions: [],
         });
       }
@@ -45,6 +47,8 @@ describe('Anonymous Suppression Pure Domain Rules (BR-11, BR-14)', () => {
       expect(result).toEqual({
         suppressed: true,
         suppressionReason: 'SURVEY_OPEN',
+        countsOnly: false,
+        dailyCounts: [],
         questions: [],
       });
     });
@@ -65,6 +69,8 @@ describe('Anonymous Suppression Pure Domain Rules (BR-11, BR-14)', () => {
         expect(result).toEqual({
           suppressed: false,
           suppressionReason: null,
+          countsOnly: false,
+          dailyCounts: [],
           questions: sampleQuestions,
         });
       }
@@ -99,6 +105,8 @@ describe('Anonymous Suppression Pure Domain Rules (BR-11, BR-14)', () => {
         expect(result).toEqual({
           suppressed,
           suppressionReason: reason,
+          countsOnly: false,
+          dailyCounts: [],
           questions: released ? sampleQuestions : [],
         });
       }
@@ -131,6 +139,8 @@ describe('Anonymous Suppression Pure Domain Rules (BR-11, BR-14)', () => {
         expect(result).toEqual({
           suppressed: false,
           suppressionReason: null,
+          countsOnly: false,
+          dailyCounts: [],
           questions: sampleQuestions,
         });
       }
@@ -151,35 +161,13 @@ describe('Anonymous Suppression Pure Domain Rules (BR-11, BR-14)', () => {
   });
 
   describe('TEST-F08-03 (Unit TDD): Anonymous date-filtered counts-only & suppression rules (AC-F08-03, FR-19, BR-11, BR-14)', () => {
-    type DailyCountItem = { day: string; count: number };
-    type ExtendedSuppressionInput = {
-      mode: 'IDENTIFIED' | 'ANONYMOUS';
-      effectiveStatus: 'DRAFT' | 'PUBLISHED' | 'CLOSED';
-      totalResponses: number;
-      minResponses: number;
-      isDateFiltered?: boolean;
-    };
-    type ExtendedSuppressedSummaryResult<TQuestion> = {
-      suppressed: boolean;
-      suppressionReason: 'SURVEY_OPEN' | 'BELOW_THRESHOLD' | null;
-      countsOnly: boolean;
-      dailyCounts: DailyCountItem[];
-      questions: TQuestion[];
-    };
-
-    const applyExtendedSuppression = applyAnonymousSuppression as unknown as <TQuestion>(
-      input: ExtendedSuppressionInput,
-      questions?: readonly TQuestion[],
-      dailyCounts?: readonly DailyCountItem[]
-    ) => ExtendedSuppressedSummaryResult<TQuestion>;
-
     const sampleDailyCounts: DailyCountItem[] = [
       { day: '2026-11-28', count: 2 },
       { day: '2026-11-29', count: 4 },
     ];
 
     it('suppresses open ANONYMOUS survey with SURVEY_OPEN, countsOnly: false, dailyCounts: [], questions: [] even when filtered', () => {
-      const result = applyExtendedSuppression(
+      const result = applyAnonymousSuppression(
         {
           mode: 'ANONYMOUS',
           effectiveStatus: 'PUBLISHED',
@@ -201,7 +189,7 @@ describe('Anonymous Suppression Pure Domain Rules (BR-11, BR-14)', () => {
     });
 
     it('suppresses closed ANONYMOUS survey below threshold with BELOW_THRESHOLD, countsOnly: false, dailyCounts: [], questions: [] even when filtered', () => {
-      const result = applyExtendedSuppression(
+      const result = applyAnonymousSuppression(
         {
           mode: 'ANONYMOUS',
           effectiveStatus: 'CLOSED',
@@ -223,7 +211,7 @@ describe('Anonymous Suppression Pure Domain Rules (BR-11, BR-14)', () => {
     });
 
     it('returns countsOnly: true, populated dailyCounts, and questions: [] for closed ANONYMOUS >= threshold when isDateFiltered is true (BR-14)', () => {
-      const result = applyExtendedSuppression(
+      const result = applyAnonymousSuppression(
         {
           mode: 'ANONYMOUS',
           effectiveStatus: 'CLOSED',
@@ -245,7 +233,7 @@ describe('Anonymous Suppression Pure Domain Rules (BR-11, BR-14)', () => {
     });
 
     it('releases full questions and dailyCounts with countsOnly: false for closed ANONYMOUS >= threshold when unfiltered', () => {
-      const result = applyExtendedSuppression(
+      const result = applyAnonymousSuppression(
         {
           mode: 'ANONYMOUS',
           effectiveStatus: 'CLOSED',
@@ -269,7 +257,7 @@ describe('Anonymous Suppression Pure Domain Rules (BR-11, BR-14)', () => {
     it.each(['PUBLISHED', 'CLOSED'] as const)(
       'releases full questions and dailyCounts with countsOnly: false for IDENTIFIED (%s) even when date-filtered',
       (effectiveStatus) => {
-        const result = applyExtendedSuppression(
+        const result = applyAnonymousSuppression(
           {
             mode: 'IDENTIFIED',
             effectiveStatus,

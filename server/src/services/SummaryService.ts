@@ -1,15 +1,20 @@
-import { ResponseMode, SurveyStatus } from '@prisma/client';
+import { Prisma, ResponseMode, SurveyStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { getConfig, loadConfig } from '../config/env';
+import { parseBangkokDateRange } from '../domain/calendarDay';
 import { effectiveStatus } from '../domain/effectiveStatus';
-import { applyAnonymousSuppression, type SuppressionReason } from '../domain/suppression';
+import {
+  applyAnonymousSuppression,
+  type DailyCountItem,
+  type SuppressionReason,
+} from '../domain/suppression';
 import {
   buildSummary,
   type RatingBucket,
   type SummaryQuestionInput,
   type SummaryQuestionResult,
 } from '../domain/summaryMath';
-import { NotFoundError, SurveyNotPublishedError } from '../errors';
+import { NotFoundError, SurveyNotPublishedError, ValidationError } from '../errors';
 
 export interface SurveySummaryDto {
   surveyId: string;
@@ -20,48 +25,89 @@ export interface SurveySummaryDto {
   maxResponses: number | null;
   suppressed: boolean;
   suppressionReason: SuppressionReason;
+  countsOnly: boolean;
+  dailyCounts: DailyCountItem[];
   questions: SummaryQuestionResult[];
+}
+
+export interface SummaryDateFilterInput {
+  from?: string;
+  to?: string;
 }
 
 const VALID_RATING_BUCKETS = new Set<string>(['1', '2', '3', '4', '5']);
 
-async function fetchChoiceAnswerCounts(questionIds: string[]) {
+function buildSubmittedDayFilter(
+  fromDate: Date | null,
+  toDate: Date | null
+): Prisma.DateTimeFilter | undefined {
+  if (!fromDate && !toDate) return undefined;
+  return {
+    ...(fromDate ? { gte: fromDate } : {}),
+    ...(toDate ? { lte: toDate } : {}),
+  };
+}
+
+async function fetchChoiceAnswerCounts(
+  questionIds: string[],
+  submittedDayFilter?: Prisma.DateTimeFilter
+) {
   if (questionIds.length === 0) return [];
   return prisma.answer.groupBy({
     by: ['questionId'],
-    where: { questionId: { in: questionIds } },
+    where: {
+      questionId: { in: questionIds },
+      ...(submittedDayFilter ? { response: { submittedDay: submittedDayFilter } } : {}),
+    },
     _count: { _all: true },
   });
 }
 
-async function fetchChoiceOptionCounts(optionIds: string[]) {
+async function fetchChoiceOptionCounts(
+  optionIds: string[],
+  submittedDayFilter?: Prisma.DateTimeFilter
+) {
   if (optionIds.length === 0) return [];
   return prisma.answerSelection.groupBy({
     by: ['optionId'],
-    where: { optionId: { in: optionIds } },
+    where: {
+      optionId: { in: optionIds },
+      ...(submittedDayFilter
+        ? { answer: { response: { submittedDay: submittedDayFilter } } }
+        : {}),
+    },
     _count: { _all: true },
   });
 }
 
-async function fetchRatingAggregates(questionIds: string[]) {
+async function fetchRatingAggregates(
+  questionIds: string[],
+  submittedDayFilter?: Prisma.DateTimeFilter
+) {
   if (questionIds.length === 0) return [];
   return prisma.answer.groupBy({
     by: ['questionId', 'ratingValue'],
     where: {
       questionId: { in: questionIds },
       ratingValue: { not: null },
+      ...(submittedDayFilter ? { response: { submittedDay: submittedDayFilter } } : {}),
     },
     _count: { _all: true },
     _sum: { ratingValue: true },
   });
 }
 
-async function fetchFreeTextAnswers(questionIds: string[], isAnonymous: boolean) {
+async function fetchFreeTextAnswers(
+  questionIds: string[],
+  isAnonymous: boolean,
+  submittedDayFilter?: Prisma.DateTimeFilter
+) {
   if (questionIds.length === 0) return [];
   return prisma.answer.findMany({
     where: {
       questionId: { in: questionIds },
       textValue: { not: null },
+      ...(submittedDayFilter ? { response: { submittedDay: submittedDayFilter } } : {}),
     },
     select: {
       questionId: true,
@@ -73,9 +119,19 @@ async function fetchFreeTextAnswers(questionIds: string[], isAnonymous: boolean)
 
 export class SummaryService {
   /**
-   * Computes aggregate summary results for an owner's published or closed survey using SQL aggregates.
+   * Computes aggregate summary results for an owner's published or closed survey using SQL aggregates,
+   * supporting inclusive Asia/Bangkok date filtering and BR-11/BR-14 anonymous rules.
    */
-  static async getSummary(ownerId: string, surveyId: string): Promise<SurveySummaryDto> {
+  static async getSummary(
+    ownerId: string,
+    surveyId: string,
+    range?: SummaryDateFilterInput
+  ): Promise<SurveySummaryDto> {
+    const parsedRange = parseBangkokDateRange(range ?? {});
+    if (!parsedRange.ok) {
+      throw new ValidationError('The request is not valid.', parsedRange.errors);
+    }
+
     const survey = await prisma.survey.findFirst({
       where: { id: surveyId, ownerId },
       select: {
@@ -114,7 +170,7 @@ export class SummaryService {
     }
 
     const status = effectiveStatus(survey, new Date());
-    const totalResponses = await prisma.response.count({
+    const totalSurveyResponses = await prisma.response.count({
       where: { surveyId: survey.id },
     });
 
@@ -127,9 +183,11 @@ export class SummaryService {
       {
         mode: survey.mode,
         effectiveStatus: status,
-        totalResponses,
+        totalResponses: totalSurveyResponses,
         minResponses,
+        isDateFiltered: parsedRange.isDateFiltered,
       },
+      [],
       []
     );
 
@@ -139,11 +197,65 @@ export class SummaryService {
         title: survey.title,
         status,
         mode: survey.mode,
-        totalResponses,
+        totalResponses: totalSurveyResponses,
         maxResponses: survey.maxResponses,
         suppressed: preSuppression.suppressed,
         suppressionReason: preSuppression.suppressionReason,
+        countsOnly: false,
+        dailyCounts: [],
         questions: [],
+      };
+    }
+
+    const submittedDayFilter = buildSubmittedDayFilter(
+      parsedRange.fromDate,
+      parsedRange.toDate
+    );
+
+    const dailyGroups = await prisma.response.groupBy({
+      by: ['submittedDay'],
+      where: {
+        surveyId: survey.id,
+        ...(submittedDayFilter ? { submittedDay: submittedDayFilter } : {}),
+      },
+      _count: { _all: true },
+      orderBy: { submittedDay: 'asc' },
+    });
+
+    const dailyCounts: DailyCountItem[] = dailyGroups.map((row) => ({
+      day: row.submittedDay.toISOString().slice(0, 10),
+      count: row._count._all,
+    }));
+
+    const effectiveTotalResponses = parsedRange.isDateFiltered
+      ? dailyCounts.reduce((acc, item) => acc + item.count, 0)
+      : totalSurveyResponses;
+
+    if (preSuppression.countsOnly) {
+      const visibility = applyAnonymousSuppression(
+        {
+          mode: survey.mode,
+          effectiveStatus: status,
+          totalResponses: totalSurveyResponses,
+          minResponses,
+          isDateFiltered: parsedRange.isDateFiltered,
+        },
+        [],
+        dailyCounts
+      );
+
+      return {
+        surveyId: survey.id,
+        title: survey.title,
+        status,
+        mode: survey.mode,
+        totalResponses: effectiveTotalResponses,
+        maxResponses: survey.maxResponses,
+        suppressed: visibility.suppressed,
+        suppressionReason: visibility.suppressionReason,
+        countsOnly: visibility.countsOnly,
+        dailyCounts: visibility.dailyCounts,
+        questions: visibility.questions,
       };
     }
 
@@ -190,10 +302,10 @@ export class SummaryService {
     const isAnonymous = survey.mode === 'ANONYMOUS';
     const [choiceAnswerCounts, choiceOptionCounts, ratingGroups, freeTextRows] =
       await Promise.all([
-        fetchChoiceAnswerCounts(choiceQuestionIds),
-        fetchChoiceOptionCounts(choiceOptionIds),
-        fetchRatingAggregates(ratingQuestionIds),
-        fetchFreeTextAnswers(freeTextQuestionIds, isAnonymous),
+        fetchChoiceAnswerCounts(choiceQuestionIds, submittedDayFilter),
+        fetchChoiceOptionCounts(choiceOptionIds, submittedDayFilter),
+        fetchRatingAggregates(ratingQuestionIds, submittedDayFilter),
+        fetchFreeTextAnswers(freeTextQuestionIds, isAnonymous, submittedDayFilter),
       ]);
 
     const choiceByQuestionId: Record<
@@ -247,7 +359,7 @@ export class SummaryService {
     }
 
     const computed = buildSummary(summaryQuestions, {
-      totalResponses,
+      totalResponses: effectiveTotalResponses,
       choiceByQuestionId,
       ratingByQuestionId,
       freeTextByQuestionId,
@@ -258,10 +370,12 @@ export class SummaryService {
       {
         mode: survey.mode,
         effectiveStatus: status,
-        totalResponses: computed.totalResponses,
+        totalResponses: totalSurveyResponses,
         minResponses,
+        isDateFiltered: parsedRange.isDateFiltered,
       },
-      computed.questions
+      computed.questions,
+      dailyCounts
     );
 
     return {
@@ -273,6 +387,8 @@ export class SummaryService {
       maxResponses: survey.maxResponses,
       suppressed: visibility.suppressed,
       suppressionReason: visibility.suppressionReason,
+      countsOnly: visibility.countsOnly,
+      dailyCounts: visibility.dailyCounts,
       questions: visibility.questions,
     };
   }

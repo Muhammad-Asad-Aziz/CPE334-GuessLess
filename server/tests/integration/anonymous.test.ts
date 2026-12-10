@@ -590,6 +590,8 @@ describe('F-07 Privacy-by-Design Anonymous Survey Mode Integration Tests', () =>
         maxResponses: null,
         suppressed: true,
         suppressionReason: 'SURVEY_OPEN',
+        countsOnly: false,
+        dailyCounts: [],
         questions: [],
       });
 
