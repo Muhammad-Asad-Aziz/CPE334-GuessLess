@@ -1,10 +1,10 @@
-import { Router, Request, Response, NextFunction } from 'express';
+import { Router, Request, Response, NextFunction, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { validate } from '../middleware/validate';
 import { authenticate } from '../middleware/authenticate';
+import { createLoginRateLimiter } from '../middleware/loginRateLimiter';
+import { getConfig } from '../config/index';
 import { AuthService } from '../services/AuthService';
-
-export const authRouter = Router();
 
 const loginSchema = z
   .object({
@@ -21,44 +21,63 @@ const loginSchema = z
   })
   .strict();
 
-// POST /api/v1/auth/login (public)
-authRouter.post(
-  '/login',
-  validate(loginSchema),
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const result = await AuthService.login(req.body.email, req.body.password);
-      return res.status(200).json({ data: result });
-    } catch (err) {
-      next(err);
-    }
-  }
-);
+/**
+ * Creates the auth router with an isolated per-app login rate limiter instance.
+ */
+export function createAuthRouter(loginRateLimiter?: RequestHandler): Router {
+  const router = Router();
+  const config = getConfig();
+  const limiter =
+    loginRateLimiter ??
+    createLoginRateLimiter({
+      maxFailed: config.LOGIN_RATE_MAX_FAILED,
+      windowSeconds: config.LOGIN_RATE_WINDOW_SECONDS,
+    });
 
-// POST /api/v1/auth/logout (authenticated)
-authRouter.post(
-  '/logout',
-  authenticate,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      await AuthService.logout(req.token!);
-      return res.status(204).send();
-    } catch (err) {
-      next(err);
+  // POST /api/v1/auth/login (public, failure-throttled per IP)
+  router.post(
+    '/login',
+    limiter,
+    validate(loginSchema),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const result = await AuthService.login(req.body.email, req.body.password);
+        return res.status(200).json({ data: result });
+      } catch (err) {
+        next(err);
+      }
     }
-  }
-);
+  );
 
-// GET /api/v1/auth/me (authenticated)
-authRouter.get(
-  '/me',
-  authenticate,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const currentUser = await AuthService.getCurrentUser(req.user!.id);
-      return res.status(200).json({ data: currentUser });
-    } catch (err) {
-      next(err);
+  // POST /api/v1/auth/logout (authenticated)
+  router.post(
+    '/logout',
+    authenticate,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        await AuthService.logout(req.token!);
+        return res.status(204).send();
+      } catch (err) {
+        next(err);
+      }
     }
-  }
-);
+  );
+
+  // GET /api/v1/auth/me (authenticated)
+  router.get(
+    '/me',
+    authenticate,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const currentUser = await AuthService.getCurrentUser(req.user!.id);
+        return res.status(200).json({ data: currentUser });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  return router;
+}
+
+export const authRouter = createAuthRouter();

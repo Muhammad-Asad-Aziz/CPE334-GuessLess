@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { apiFetch, authStorage, ApiClientError } from '../lib/apiClient';
 import { Spinner } from '../components/Spinner';
@@ -29,24 +29,27 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, currentUse
     }
   }, [location.search]);
 
+  const redirectByRole = useCallback(
+    (role: string) => {
+      if (role === 'SURVEY_OWNER') {
+        navigate('/my-surveys', { replace: true });
+      } else if (role === 'RESPONDENT') {
+        navigate('/available', { replace: true });
+      } else if (role === 'ADMIN') {
+        navigate('/admin/users', { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
+    },
+    [navigate]
+  );
+
   // If already logged in, redirect to role home
   useEffect(() => {
     if (currentUser) {
       redirectByRole(currentUser.role);
     }
-  }, [currentUser]);
-
-  const redirectByRole = (role: string) => {
-    if (role === 'SURVEY_OWNER') {
-      navigate('/my-surveys', { replace: true });
-    } else if (role === 'RESPONDENT') {
-      navigate('/available', { replace: true });
-    } else if (role === 'ADMIN') {
-      navigate('/admin/users', { replace: true });
-    } else {
-      navigate('/', { replace: true });
-    }
-  };
+  }, [currentUser, redirectByRole]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,13 +77,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, currentUse
       }
 
       redirectByRole(response.data.user.role);
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setRequestId(err.requestId);
         if (err.status === 401) {
           // Keep email, clear password
           setPassword('');
           setErrorMessage('Email or password is incorrect.');
+        } else if (err.status === 429 || err.code === 'RATE_LIMITED') {
+          setPassword('');
+          setErrorMessage(
+            err.message || 'Too many failed login attempts. Please try again later.'
+          );
         } else if (err.status === 400) {
           setErrorMessage(err.message || 'The request is not valid.');
           if (err.details && Array.isArray(err.details)) {

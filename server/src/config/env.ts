@@ -74,7 +74,7 @@ const configSchema = z
 
 export type Config = z.infer<typeof configSchema>;
 
-export function loadConfig(customEnv: Record<string, any> = process.env): Config {
+export function loadConfig(customEnv: Record<string, unknown> = process.env): Config {
   const parsed = configSchema.safeParse(customEnv);
   if (!parsed.success) {
     const errorMessages = parsed.error.issues.map((issue) => {

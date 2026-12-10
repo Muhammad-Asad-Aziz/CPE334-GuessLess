@@ -1,3 +1,4 @@
+import type { Prisma, QuestionType, ResponseMode } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import {
   NotFoundError,
@@ -13,6 +14,33 @@ import { validateAnswers, AnswerItemInput } from '../domain/validateAnswers';
 export interface PaginationParams {
   page?: number;
   pageSize?: number;
+}
+
+interface SubmissionDetailInput {
+  id: string;
+  surveyId: string;
+  mode: ResponseMode;
+  submittedAt: Date | null;
+  survey: {
+    title: string;
+    questions: Array<{
+      id: string;
+      position: number;
+      text: string;
+      type: QuestionType;
+    }>;
+  };
+  answers: Array<{
+    questionId: string;
+    ratingValue: number | null;
+    textValue: string | null;
+    selections: Array<{
+      option: {
+        id: string;
+        text: string;
+      };
+    }>;
+  }>;
 }
 
 export class ResponseService {
@@ -168,7 +196,7 @@ export class ResponseService {
     surveyId: string,
     respondentId: string,
     payload: { answers: AnswerItemInput[] },
-    testAnswerWriter?: (tx: any, responseId: string) => Promise<void>
+    testAnswerWriter?: (tx: Prisma.TransactionClient, responseId: string) => Promise<void>
   ) {
     return prisma.$transaction(async (tx) => {
       // 0. Acquire row lock on target Survey to serialize concurrent final-slot submissions (CHG-14, NFR-06)
@@ -239,7 +267,7 @@ export class ResponseService {
             participatedDay: bangkokDate,
           },
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         throw mapPrismaError(err);
       }
 
@@ -539,13 +567,13 @@ export class ResponseService {
     return this.formatSubmissionDetail(response);
   }
 
-  private formatSubmissionDetail(response: any) {
-    const answerMap = new Map(response.answers.map((a: any) => [a.questionId, a]));
+  private formatSubmissionDetail(response: SubmissionDetailInput) {
+    const answerMap = new Map(response.answers.map((a) => [a.questionId, a]));
 
-    const formattedAnswers = response.survey.questions.map((q: any) => {
-      const ans = answerMap.get(q.id) as any;
+    const formattedAnswers = response.survey.questions.map((q) => {
+      const ans = answerMap.get(q.id);
       const selectedOptions =
-        ans?.selections?.map((s: any) => ({
+        ans?.selections?.map((s) => ({
           id: s.option.id,
           text: s.option.text,
         })) ?? [];

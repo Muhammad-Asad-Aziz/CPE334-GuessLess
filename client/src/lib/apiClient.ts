@@ -36,10 +36,16 @@ export const authStorage = {
   clearToken: () => sessionStorage.removeItem(TOKEN_KEY),
 };
 
-export async function apiFetch<T = any>(
+export interface PaginationMeta {
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export async function apiFetch<T = unknown>(
   endpoint: string,
   options: RequestInit = {}
-): Promise<{ data: T; meta?: any }> {
+): Promise<{ data: T; meta?: PaginationMeta }> {
   const token = authStorage.getToken();
   const headers = new Headers(options.headers || {});
 
@@ -65,7 +71,7 @@ export async function apiFetch<T = any>(
   });
 
   if (response.status === 204) {
-    return { data: null as any };
+    return { data: null as unknown as T };
   }
 
   const responseData = await response.json().catch(() => null);
