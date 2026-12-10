@@ -478,11 +478,11 @@ export const TakeSurveyPage: React.FC = () => {
                   {question.position}. {question.text}
                 </span>
                 {question.required ? (
-                  <span className="text-xs font-medium text-red-600 bg-red-50 px-2 py-0.5 rounded shrink-0">
+                  <span className="text-xs font-medium text-red-700 bg-red-50 px-2 py-0.5 rounded shrink-0">
                     Required
                   </span>
                 ) : (
-                  <span className="text-xs font-medium text-gray-400 shrink-0">Optional</span>
+                  <span className="text-xs font-medium text-gray-600 shrink-0">Optional</span>
                 )}
               </div>
 
@@ -545,7 +545,7 @@ export const TakeSurveyPage: React.FC = () => {
                     {[1, 2, 3, 4, 5].map((val) => (
                       <label
                         key={val}
-                        className={`flex flex-col items-center justify-center w-12 h-12 rounded-lg border cursor-pointer font-semibold text-sm transition-all ${
+                        className={`flex flex-col items-center justify-center w-12 h-12 rounded-lg border cursor-pointer font-semibold text-sm transition-all focus-within:ring-2 focus-within:ring-[#006B3C] focus-within:ring-offset-1 ${
                           currentAnswer?.rating === val
                             ? 'bg-[#006B3C] text-white border-[#006B3C] shadow-sm'
                             : 'border-gray-200 text-gray-700 hover:border-[#006B3C] hover:bg-emerald-50/50'
@@ -563,7 +563,7 @@ export const TakeSurveyPage: React.FC = () => {
                       </label>
                     ))}
                   </div>
-                  <div className="flex justify-between text-xs text-gray-400 mt-1.5 px-1 max-w-[280px]">
+                  <div className="flex justify-between text-xs text-gray-600 mt-1.5 px-1 max-w-[280px]">
                     <span>1 — Poor</span>
                     <span>5 — Excellent</span>
                   </div>
