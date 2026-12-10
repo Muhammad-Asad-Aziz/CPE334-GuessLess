@@ -144,25 +144,25 @@ export const MySurveysPage: React.FC = () => {
               </caption>
               <thead className="bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase tracking-wide text-gray-600">
                 <tr>
-                  <th scope="col" className="px-4 py-3">
+                  <th scope="col" className="px-2.5 lg:px-4 py-3">
                     Title
                   </th>
-                  <th scope="col" className="px-3 py-3 whitespace-nowrap">
+                  <th scope="col" className="px-2 lg:px-3 py-3">
                     Status
                   </th>
-                  <th scope="col" className="px-3 py-3 text-right whitespace-nowrap">
+                  <th scope="col" className="px-2 lg:px-3 py-3 text-right whitespace-nowrap">
                     Responses
                   </th>
-                  <th scope="col" className="px-3 py-3 whitespace-nowrap">
+                  <th scope="col" className="px-2 lg:px-3 py-3">
                     Created
                   </th>
-                  <th scope="col" className="px-3 py-3 whitespace-nowrap">
+                  <th scope="col" className="px-2 lg:px-3 py-3">
                     Published
                   </th>
-                  <th scope="col" className="px-3 py-3 whitespace-nowrap">
+                  <th scope="col" className="px-2 lg:px-3 py-3">
                     Closed
                   </th>
-                  <th scope="col" className="px-4 py-3 text-right whitespace-nowrap">
+                  <th scope="col" className="px-2.5 lg:px-4 py-3 text-right whitespace-nowrap">
                     Actions
                   </th>
                 </tr>
@@ -174,7 +174,7 @@ export const MySurveysPage: React.FC = () => {
                   const titleText = displaySurveyTitle(survey.title);
                   return (
                     <tr key={survey.id} className="hover:bg-gray-50">
-                      <th scope="row" className="px-4 py-3 font-medium text-gray-900 break-words max-w-[220px]">
+                      <th scope="row" className="px-2.5 lg:px-4 py-3 font-medium text-gray-900 break-words max-w-[160px] lg:max-w-[220px]">
                         <Link
                           to={`/my-surveys/${survey.id}`}
                           className="text-[#006B3C] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#006B3C] rounded"
@@ -182,21 +182,21 @@ export const MySurveysPage: React.FC = () => {
                           {titleText}
                         </Link>
                       </th>
-                      <td className="px-3 py-3 whitespace-nowrap">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                      <td className="px-2 lg:px-3 py-3">
+                        <div className="flex flex-wrap items-center gap-1">
                           <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${badge.className}`}
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${badge.className}`}
                           >
                             {badge.label}
                           </span>
                           <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${modeBadge.className}`}
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${modeBadge.className}`}
                           >
                             {modeBadge.label}
                           </span>
                         </div>
                       </td>
-                      <td className="px-3 py-3 text-right tabular-nums text-gray-800 whitespace-nowrap">
+                      <td className="px-2 lg:px-3 py-3 text-right tabular-nums text-gray-800 whitespace-nowrap">
                         {survey.maxResponses !== null ? (
                           <span>
                             {survey.responseCount} / {survey.maxResponses}
@@ -208,17 +208,17 @@ export const MySurveysPage: React.FC = () => {
                           </>
                         )}
                       </td>
-                      <td className="px-3 py-3 text-xs text-gray-600 whitespace-nowrap tabular-nums">
+                      <td className="px-2 lg:px-3 py-3 text-xs text-gray-600 lg:whitespace-nowrap tabular-nums">
                         {formatBangkokDateTime(survey.createdAt)}
                       </td>
-                      <td className="px-3 py-3 text-xs text-gray-600 whitespace-nowrap tabular-nums">
+                      <td className="px-2 lg:px-3 py-3 text-xs text-gray-600 lg:whitespace-nowrap tabular-nums">
                         {formatBangkokDateTime(survey.publishedAt)}
                       </td>
-                      <td className="px-3 py-3 text-xs text-gray-600 whitespace-nowrap tabular-nums">
+                      <td className="px-2 lg:px-3 py-3 text-xs text-gray-600 lg:whitespace-nowrap tabular-nums">
                         {formatBangkokDateTime(survey.closedAt ?? survey.closeAt)}
                       </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-3">
+                      <td className="px-2.5 lg:px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-2 lg:gap-3">
                           <Link
                             to={`/my-surveys/${survey.id}`}
                             className="text-sm font-medium text-[#006B3C] hover:text-[#0B7A46] hover:underline"

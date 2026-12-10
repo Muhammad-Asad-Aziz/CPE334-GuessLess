@@ -38,5 +38,7 @@ npm test
 - `npm run seed`: Seeds initial demo accounts (`owner1`, `owner2`, `resp1`, `resp2`, `resp3`, `admin1`) and fixture surveys.
 - `npm run dev`: Runs server (`http://localhost:8080`) and client (`http://localhost:5173`) concurrently.
 - `npm test`: Runs server unit and integration test suites.
+- `npm run test:e2e`: Runs Playwright end-to-end, responsive (`360`/`768`/`1280` px), and accessibility (`@axe-core/playwright`) suites.
 - `npm run typecheck`: Runs TypeScript type checking across both workspaces.
+- `npm run lint`: Runs ESLint (`server/src` and `client/src`).
 - `npm run build`: Builds client SPA and compiles server TypeScript.
