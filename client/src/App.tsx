@@ -10,6 +10,8 @@ import { SurveyDetailPage } from './pages/owner/SurveyDetailPage';
 import { EditSurveyPage } from './pages/owner/EditSurveyPage';
 import { EligibilityPage } from './pages/owner/EligibilityPage';
 import { SummaryPage } from './pages/owner/SummaryPage';
+import { SurveyResponsesPage } from './pages/owner/SurveyResponsesPage';
+import { ResponseDetailPage } from './pages/owner/ResponseDetailPage';
 import { AvailableSurveysPage } from './pages/respondent/AvailableSurveysPage';
 import { TakeSurveyPage } from './pages/respondent/TakeSurveyPage';
 import { MyResponsesPage } from './pages/respondent/MyResponsesPage';
@@ -185,6 +187,22 @@ export function App() {
             element={
               <ProtectedRoute>
                 <SummaryPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-surveys/:surveyId/responses"
+            element={
+              <ProtectedRoute>
+                <SurveyResponsesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-surveys/:surveyId/responses/:responseId"
+            element={
+              <ProtectedRoute>
+                <ResponseDetailPage />
               </ProtectedRoute>
             }
           />
